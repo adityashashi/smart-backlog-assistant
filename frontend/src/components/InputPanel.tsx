@@ -1,7 +1,8 @@
 import { useEffect, useState, type ChangeEvent } from 'react'
+import type { AnalyzeInput } from '../api.ts'
 import type { SampleInfo } from '../types.ts'
 
-export type InputMode = 'upload' | 'paste' | 'sample'
+type InputMode = 'upload' | 'paste' | 'sample'
 
 const MAX_CHARS = 150_000
 const TABS: { mode: InputMode; label: string }[] = [
@@ -11,68 +12,74 @@ const TABS: { mode: InputMode; label: string }[] = [
 ]
 
 interface Props {
-  inputMode: InputMode
-  onInputMode: (mode: InputMode) => void
-  onDocumentFile: (file: File | null) => void
-  text: string
-  onText: (text: string) => void
-  sampleId: string
-  onSampleId: (id: string) => void
-  onBacklogFile: (file: File | null) => void
   samples: SampleInfo[]
-  canAnalyze: boolean
   loading: boolean
   live: boolean
-  onAnalyze: () => void
+  onAnalyze: (input: AnalyzeInput) => void
+  onRunSample: (sampleId: string) => void
 }
 
 const firstFile = (e: ChangeEvent<HTMLInputElement>) => e.target.files?.[0] ?? null
 
-export function InputPanel(p: Props) {
+export function InputPanel({ samples, loading, live, onAnalyze, onRunSample }: Props) {
+  const [inputMode, setInputMode] = useState<InputMode>('upload')
+  const [documentFile, setDocumentFile] = useState<File | null>(null)
+  const [text, setText] = useState('')
+  const [sampleId, setSampleId] = useState('')
+  const [backlogFile, setBacklogFile] = useState<File | null>(null)
+
+  const canAnalyze = { upload: documentFile !== null, paste: text.trim() !== '', sample: sampleId !== '' }[inputMode]
+
+  function submit() {
+    const backlog = backlogFile
+    if (inputMode === 'sample') onRunSample(sampleId)
+    else onAnalyze(inputMode === 'upload' && documentFile ? { document: documentFile, backlog } : { text, backlog })
+  }
+
   // Every panel stays mounted (just hidden) so switching tabs keeps the other tabs' values, file inputs included.
   return (
     <section className="panel" aria-label="Input">
       <div role="tablist" aria-label="Input source">
         {TABS.map(({ mode, label }) => (
           <button key={mode} type="button" role="tab" id={`tab-${mode}`} aria-controls={`panel-${mode}`}
-            aria-selected={p.inputMode === mode} onClick={() => p.onInputMode(mode)}>
+            aria-selected={inputMode === mode} onClick={() => setInputMode(mode)}>
             {label}
           </button>
         ))}
       </div>
-      <div role="tabpanel" id="panel-upload" aria-labelledby="tab-upload" hidden={p.inputMode !== 'upload'}>
+      <div role="tabpanel" id="panel-upload" aria-labelledby="tab-upload" hidden={inputMode !== 'upload'}>
         <label>
           Document (.md, .txt, .pdf)
-          <input type="file" accept=".md,.markdown,.txt,.pdf" onChange={(e) => p.onDocumentFile(firstFile(e))} />
+          <input type="file" accept=".md,.markdown,.txt,.pdf" onChange={(e) => setDocumentFile(firstFile(e))} />
         </label>
       </div>
-      <div role="tabpanel" id="panel-paste" aria-labelledby="tab-paste" hidden={p.inputMode !== 'paste'}>
+      <div role="tabpanel" id="panel-paste" aria-labelledby="tab-paste" hidden={inputMode !== 'paste'}>
         <label>
           Document text
-          <textarea rows={10} value={p.text} onChange={(e) => p.onText(e.target.value)} />
+          <textarea rows={10} value={text} onChange={(e) => setText(e.target.value)} />
         </label>
-        <small className={p.text.length > MAX_CHARS ? 'over-limit' : undefined}>
-          {p.text.length.toLocaleString('en-US')} / {MAX_CHARS.toLocaleString('en-US')} characters
+        <small className={text.length > MAX_CHARS ? 'over-limit' : undefined}>
+          {text.length.toLocaleString('en-US')} / {MAX_CHARS.toLocaleString('en-US')} characters
         </small>
       </div>
-      <div role="tabpanel" id="panel-sample" aria-labelledby="tab-sample" hidden={p.inputMode !== 'sample'}>
+      <div role="tabpanel" id="panel-sample" aria-labelledby="tab-sample" hidden={inputMode !== 'sample'}>
         <label>
           Sample
-          <select value={p.sampleId} onChange={(e) => p.onSampleId(e.target.value)}>
+          <select value={sampleId} onChange={(e) => setSampleId(e.target.value)}>
             <option value="">Choose a sample</option>
-            {p.samples.map((s) => (
+            {samples.map((s) => (
               <option key={s.id} value={s.id}>{`${s.title} (use case ${s.useCase})`}</option>
             ))}
           </select>
         </label>
       </div>
-      <label hidden={p.inputMode === 'sample'}>
+      <label hidden={inputMode === 'sample'}>
         Backlog JSON (optional)
-        <input type="file" accept=".json" onChange={(e) => p.onBacklogFile(firstFile(e))} />
+        <input type="file" accept=".json" onChange={(e) => setBacklogFile(firstFile(e))} />
       </label>
       <div className="actions">
-        <button type="button" className="primary" disabled={!p.canAnalyze || p.loading} onClick={p.onAnalyze}>Analyze</button>
-        {p.loading && <Elapsed live={p.live} />}
+        <button type="button" className="primary" disabled={!canAnalyze || loading} onClick={submit}>Analyze</button>
+        {loading && <Elapsed live={live} />}
       </div>
     </section>
   )

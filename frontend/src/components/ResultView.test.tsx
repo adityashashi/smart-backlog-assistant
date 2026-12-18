@@ -82,7 +82,7 @@ describe('ResultView', () => {
   it('marks an unsupported story and an unknown id', () => {
     renderView(variant((r) => {
       r.validation.unsupportedStoryIds = ['S1']
-      r.validation.unknownReferences = [{ path: 'stories[0].relatedBacklogIds', id: 'PKT-118', expected: 'backlog' }]
+      r.validation.unknownReferences = [{ id: 'PKT-118' }]
     }))
 
     const card = storyCard('S1. Schedule recurring transfers to a pot')

@@ -28,22 +28,22 @@ interface Props {
   quotes: Map<string, string>
 }
 
-export function StoryCard({ story: s, unsupported, unknown, quotes }: Props) {
+export function StoryCard({ story, unsupported, unknown, quotes }: Props) {
   return (
-    <article className="card" aria-labelledby={`story-${s.id}`}>
+    <article className="card" aria-labelledby={`story-${story.id}`}>
       <header className="card-head">
-        <h3 id={`story-${s.id}`}>{`${s.id}. ${s.title}`}</h3>
-        <span className={`badge ${s.priority}`}>{s.priority}</span>
-        <span className="badge">{s.category}</span>
-        <span className="badge">Size {s.estimate}</span>
+        <h3 id={`story-${story.id}`}>{`${story.id}. ${story.title}`}</h3>
+        <span className={`badge ${story.priority}`}>{story.priority}</span>
+        <span className="badge">{story.category}</span>
+        <span className="badge">Size {story.estimate}</span>
         {unsupported && <span className="badge bad">unsupported</span>}
       </header>
-      <p className="as-a">{`As a ${s.role}, I want ${s.goal}, so that ${s.benefit}`}</p>
-      <p>{s.description}</p>
-      <p className="muted">Priority rationale: {s.priorityRationale}</p>
+      <p className="as-a">{`As a ${story.role}, I want ${story.goal}, so that ${story.benefit}`}</p>
+      <p>{story.description}</p>
+      <p className="muted">Priority rationale: {story.priorityRationale}</p>
       <h4>Acceptance criteria</h4>
       <ol>
-        {s.acceptanceCriteria.map((ac, i) => (
+        {story.acceptanceCriteria.map((ac, i) => (
           <li key={i}>
             <b>Given</b> {ac.given}, <b>when</b> {ac.when}, <b>then</b> {ac.then}
           </li>
@@ -51,9 +51,9 @@ export function StoryCard({ story: s, unsupported, unknown, quotes }: Props) {
       </ol>
       <dl>
         <dt>Sources</dt>
-        <dd><Ids ids={s.sourceRefs} unknown={unknown} quotes={quotes} /></dd>
+        <dd><Ids ids={story.sourceRefs} unknown={unknown} quotes={quotes} /></dd>
         <dt>Related backlog</dt>
-        <dd><Ids ids={s.relatedBacklogIds} unknown={unknown} /></dd>
+        <dd><Ids ids={story.relatedBacklogIds} unknown={unknown} /></dd>
       </dl>
     </article>
   )

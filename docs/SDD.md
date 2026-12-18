@@ -1293,16 +1293,18 @@ Dev: `vite.config.ts` proxies `/api` to `http://localhost:8080` (D-18).
 4. **Error banner**: ProblemDetail `title` + `detail`, `requestId` in small text, "You can retry" when
    `retryable`. A network failure shows title "Network error", detail "Could not reach the server."
 
-### §12.2 State model (`App.tsx`, `useState` only)
+### §12.2 State model (`useState` only)
 
 ```ts
-type InputMode = 'upload' | 'paste' | 'sample';
 type Status = 'idle' | 'loading' | 'done' | 'error';
-interface AppState {
-  inputMode: InputMode;
-  documentFile: File | null; text: string; sampleId: string; backlogFile: File | null;
+interface AppState {            // App.tsx: the request flow
   status: Status; response: AnalysisResponse | null; problem: Problem | null;
   health: Health | null; samples: SampleInfo[];
+}
+type InputMode = 'upload' | 'paste' | 'sample';
+interface InputState {          // InputPanel.tsx: the form, submitted via onAnalyze(input) / onRunSample(id)
+  inputMode: InputMode;
+  documentFile: File | null; text: string; sampleId: string; backlogFile: File | null;
 }
 ```
 
@@ -1319,10 +1321,10 @@ throws `ApiError` holding a `Problem` (`{type, title, status, detail, requestId?
 
 | File | Contents |
 |---|---|
-| `src/types.ts` | TS mirrors of §4.2–§4.3 (`AnalysisResponse`, `BacklogResult`, `ValidationReport`, `RunMeta`, …), `Problem`, `Health`, `SampleInfo` |
+| `src/types.ts` | TS types for the §4.2–§4.3 fields the UI reads (`AnalysisResponse`, `BacklogResult`, `ValidationReport`, `RunMeta`, …), `Problem`, `Health`, `SampleInfo` |
 | `src/api.ts` | §12.3 |
-| `src/App.tsx` | State, layout, wiring |
-| `src/components/InputPanel.tsx` | Tabs, inputs, Analyze button, loading timer |
+| `src/App.tsx` | Request state (`AppState`), layout, wiring |
+| `src/components/InputPanel.tsx` | Form state (`InputState`), tabs, inputs, Analyze button, loading timer |
 | `src/components/ResultView.tsx` | Summary, analysis, questions, validation, meta footer, downloads |
 | `src/components/StoryCard.tsx` | One story |
 | `src/components/ErrorBanner.tsx` | Problem display |

@@ -1,30 +1,30 @@
-// Mirrors of the backend records (SDD §4.2–§4.3), field for field.
+// The fields of the backend records (SDD §4.2–§4.3, §5.1) that the UI reads; the JSON carries more.
 
-export type Priority = 'MUST' | 'SHOULD' | 'COULD' | 'WONT'
-export type Category = 'FEATURE' | 'BUG' | 'TECH_DEBT' | 'UX' | 'SECURITY' | 'PERFORMANCE' | 'INFRA' | 'DOCS'
-export type RequirementKind = 'FUNCTIONAL' | 'NON_FUNCTIONAL' | 'CONSTRAINT'
-export type Estimate = 'XS' | 'S' | 'M' | 'L' | 'XL'
-export type QuoteStatus = 'VERIFIED' | 'FUZZY' | 'NOT_FOUND'
+type Priority = 'MUST' | 'SHOULD' | 'COULD' | 'WONT'
+type Category = 'FEATURE' | 'BUG' | 'TECH_DEBT' | 'UX' | 'SECURITY' | 'PERFORMANCE' | 'INFRA' | 'DOCS'
+type Mode = 'live' | 'mock'
+
+export interface AnalysisResponse {
+  result: BacklogResult
+  validation: ValidationReport
+  meta: RunMeta
+}
 
 export interface BacklogResult {
-  summary: Summary
+  summary: {
+    overview: string
+    keyRequirements: { id: string; statement: string; sourceQuote: string; kind: 'FUNCTIONAL' | 'NON_FUNCTIONAL' | 'CONSTRAINT' }[]
+    outOfScope: string[]
+  }
   stories: Story[]
-  backlogAnalysis: BacklogAnalysis
-  openQuestions: OpenQuestion[]
-  assumptions: Assumption[]
-}
-
-export interface Summary {
-  overview: string
-  keyRequirements: KeyRequirement[]
-  outOfScope: string[]
-}
-
-export interface KeyRequirement {
-  id: string
-  statement: string
-  sourceQuote: string
-  kind: RequirementKind
+  backlogAnalysis: {
+    duplicates: { requirementId: string; backlogId: string; explanation: string }[]
+    conflicts: { description: string; requirementIds: string[]; backlogIds: string[] }[]
+    gaps: { description: string; relatedIds: string[] }[]
+    itemsToUpdate: { backlogId: string; suggestedChange: string; reason: string }[]
+  }
+  openQuestions: { id: string; question: string; sourceQuote: string; storyIds: string[] }[]
+  assumptions: { statement: string; storyIds: string[] }[]
 }
 
 export interface Story {
@@ -34,173 +34,60 @@ export interface Story {
   goal: string
   benefit: string
   description: string
-  acceptanceCriteria: AcceptanceCriterion[]
+  acceptanceCriteria: { given: string; when: string; then: string }[]
   priority: Priority
   priorityRationale: string
   category: Category
-  estimate: Estimate
+  estimate: 'XS' | 'S' | 'M' | 'L' | 'XL'
   sourceRefs: string[]
   relatedBacklogIds: string[]
 }
 
-export interface AcceptanceCriterion {
-  given: string
-  when: string
-  then: string
+export interface ValidationReport {
+  status: 'PASS' | 'WARN'
+  quotes: { verified: number; fuzzy: number; notFound: number }
+  quoteChecks: QuoteCheck[]
+  unsupportedStoryIds: string[]
+  unknownReferences: { id: string }[]
+  injection: { suspected: boolean; phrases: string[]; reportedByModel: boolean }
+  warnings: { code: string; path: string; message: string }[]
 }
 
-export interface BacklogAnalysis {
-  duplicates: Duplicate[]
-  conflicts: Conflict[]
-  gaps: Gap[]
-  itemsToUpdate: ItemUpdate[]
-}
-
-export interface Duplicate {
-  requirementId: string
-  backlogId: string
-  explanation: string
-}
-
-export interface Conflict {
-  description: string
-  requirementIds: string[]
-  backlogIds: string[]
-}
-
-export interface Gap {
-  description: string
-  relatedIds: string[]
-}
-
-export interface ItemUpdate {
-  backlogId: string
-  suggestedChange: string
-  reason: string
-}
-
-export interface OpenQuestion {
-  id: string
-  question: string
-  sourceQuote: string
-  storyIds: string[]
-}
-
-export interface Assumption {
-  statement: string
-  storyIds: string[]
-}
-
-export interface AnalysisResponse {
-  result: BacklogResult
-  validation: ValidationReport
-  meta: RunMeta
+export interface QuoteCheck {
+  path: string
+  status: 'VERIFIED' | 'FUZZY' | 'NOT_FOUND'
+  score: number
 }
 
 export interface RunMeta {
-  requestId: string
-  mode: 'live' | 'mock'
+  mode: Mode
   model: string
   fallbackUsed: boolean
   promptVersion: string
   effort: string
-  stopReason: string
-  usage: TokenUsage
+  usage: { inputTokens: number; outputTokens: number; cacheCreationInputTokens: number; cacheReadInputTokens: number }
   estimatedCostUsd: number
   latencyMs: number
-  aiLatencyMs: number
   mockFixture: string | null
-  input: InputInfo
-  stages: StageTiming[]
-  generatedAt: string
+  stages: { stage: string; ms: number; detail: string }[]
 }
 
-export interface TokenUsage {
-  inputTokens: number
-  outputTokens: number
-  cacheCreationInputTokens: number
-  cacheReadInputTokens: number
-}
-
-export interface InputInfo {
-  documentName: string
-  format: string
-  chars: number
-  pages: number | null
-  backlogItems: number
-  documentSha256: string
-}
-
-export interface StageTiming {
-  stage: string
-  ms: number
-  detail: string
-}
-
-export interface ValidationReport {
-  status: 'PASS' | 'WARN'
-  quotes: QuoteSummary
-  quoteChecks: QuoteCheck[]
-  unsupportedStoryIds: string[]
-  unknownReferences: UnknownReference[]
-  injection: InjectionCheck
-  warnings: ValidationWarning[]
-}
-
-export interface QuoteSummary {
-  verified: number
-  fuzzy: number
-  notFound: number
-}
-
-export interface QuoteCheck {
-  ref: string
-  path: string
-  status: QuoteStatus
-  score: number
-}
-
-export interface UnknownReference {
-  path: string
-  id: string
-  expected: 'backlog' | 'requirement' | 'story' | 'any'
-}
-
-export interface InjectionCheck {
-  suspected: boolean
-  phrases: string[]
-  reportedByModel: boolean
-}
-
-export interface ValidationWarning {
-  code: string
-  path: string
-  message: string
-}
-
-/** RFC 9457 body (SDD §5.3). Only `title` is guaranteed: a non-JSON error body yields just that. */
+/** RFC 9457 body (SDD §5.3). Only `title` is guaranteed: a non-JSON error body yields just that and `status`. */
 export interface Problem {
-  type?: string
   title: string
   status?: number
   detail?: string
-  instance?: string
   requestId?: string
   retryable?: boolean
 }
 
 export interface Health {
-  status: string
-  mode: 'live' | 'mock'
+  mode: Mode
   model: string
-  promptVersion: string
-  effort: string
 }
 
 export interface SampleInfo {
   id: string
   title: string
   useCase: string
-  documentName: string
-  backlogName: string
 }

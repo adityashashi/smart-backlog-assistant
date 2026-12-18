@@ -5,10 +5,8 @@ import fixture from './__fixtures__/analysis.json'
 import App from './App.tsx'
 import type { Health, SampleInfo } from './types.ts'
 
-const mockHealth: Health = { status: 'UP', mode: 'mock', model: 'test-model', promptVersion: 'v1', effort: 'medium' }
-const samples: SampleInfo[] = [
-  { id: 'sample-1', title: 'Pocketly sprint-planning transcript', useCase: 'a', documentName: 'a.md', backlogName: 'a.json' },
-]
+const mockHealth: Health = { mode: 'mock', model: 'test-model' }
+const samples: SampleInfo[] = [{ id: 'sample-1', title: 'Pocketly sprint-planning transcript', useCase: 'a' }]
 
 /** Stubs fetch: GET health and samples succeed; every POST is answered by `post`. */
 function stubApi(post: () => Promise<Response>, health: Health = mockHealth) {
@@ -117,6 +115,20 @@ describe('App', () => {
 
     expect(await screen.findByRole('article', { name: 'S1. Schedule recurring transfers to a pot' })).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('uploads the document and backlog files', async () => {
+    const fetchMock = stubApi(pending)
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.upload(screen.getByLabelText('Document (.md, .txt, .pdf)'), new File(['# Notes'], 'notes.md'))
+    await user.upload(screen.getByLabelText('Backlog JSON (optional)'), new File(['[]'], 'backlog.json'))
+    await user.click(screen.getByRole('button', { name: 'Analyze' }))
+
+    const form = fetchMock.mock.calls.find(([url]) => url === '/api/analyze')?.[1]?.body as FormData
+    expect((form.get('document') as File).name).toBe('notes.md')
+    expect((form.get('backlog') as File).name).toBe('backlog.json')
   })
 
   it('omits the retry hint for a non-retryable error', async () => {

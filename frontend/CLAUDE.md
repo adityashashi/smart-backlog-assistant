@@ -12,10 +12,11 @@ Scripts (run here): `npm run lint` (oxlint), `npm run typecheck` (`tsc -b`), `np
 - Files are exactly SDD §12.4: `src/types.ts`, `src/api.ts`, `src/App.tsx`, `src/App.css`,
   `src/components/{InputPanel,ResultView,StoryCard,ErrorBanner}.tsx`, `src/__fixtures__/analysis.json`.
   UI component code counts toward the ~200-line core budget (SDD §16), so keep components plain.
-- State lives in `App.tsx` as `useState` hooks matching SDD §12.2. Components receive props and callbacks.
+- State is `useState` hooks matching SDD §12.2: request state in `App.tsx`, form state in `InputPanel.tsx`.
+  Other components receive props and callbacks.
   The SDD rules out a router, a state library, a UI kit and a Markdown renderer; plain CSS in `App.css`.
-- `types.ts` mirrors the backend records field for field (camelCase, enums as string-literal unions). When a
-  backend record changes, this file changes in the same task.
+- `types.ts` types the backend fields the UI reads (camelCase, enums as string-literal unions), not every field.
+  When a backend record renames or retypes one of those fields, this file changes in the same task.
 
 ## API calls (`src/api.ts`)
 
