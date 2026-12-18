@@ -95,6 +95,9 @@ class AppPropertiesTest {
     private static AppProperties bind(Map<String, Object> env) throws IOException {
         var environment = new StandardEnvironment();
         var sources = environment.getPropertySources();
+        // Only application.yml plus the given map: the real environment (CI sets APP_AI_MODE=mock) must not leak in.
+        sources.remove(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME);
+        sources.remove(StandardEnvironment.SYSTEM_PROPERTIES_PROPERTY_SOURCE_NAME);
         new YamlPropertySourceLoader()
                 .load("application.yml", new ClassPathResource("application.yml"))
                 .forEach(sources::addLast);
