@@ -195,7 +195,7 @@ types: the classes those tasks implement exist as stubs whose methods throw `Uns
 
 ## T-06: Analysis pipeline, cost estimate and stage logging
 
-- [ ] Status
+- [x] Status
 
 **Depends on:** T-02, T-03, T-04, T-05
 **SDD:** §4.3, §7.5 (fixture key), §7.6, §11.1, §11.2 · **Req:** FR-18, NFR-03, NFR-05
@@ -205,13 +205,13 @@ types: the classes those tasks implement exist as stubs whose methods throw `Uns
 - `backend/src/test/java/com/smartbacklog/pipeline/{AnalysisPipelineTest,CostEstimatorTest}.java`
 
 **Acceptance criteria:**
-- [ ] Pipeline runs parse_input → parse_backlog → build_prompt → ai_call → validate and fills every `RunMeta` field of SDD §4.3; `meta.stages` lists the five stages in order with `detail` text matching the log line (test with the mock client).
-- [ ] Fixture key = SHA-256 per SDD §7.5 in `AnalysisPipeline.fixtureKey`; test: the same text uploaded as `.md`, pasted, and with a different file name yields the same key; a changed backlog changes the key.
-- [ ] `CostEstimator` implements the SDD §7.6 formula with configured prices, 4 decimals HALF_UP; test: 4210 in / 5876 out / 0 write / 2304 read → `0.1348`.
-- [ ] One INFO line per stage plus `analysis.done`, with the fields of SDD §11.1 and the MDC request id; test asserts lines exist and that none contains a known sentence from the test document.
-- [ ] `AppException` from any stage propagates unchanged (test).
+- [x] Pipeline runs parse_input → parse_backlog → build_prompt → ai_call → validate and fills every `RunMeta` field of SDD §4.3; `meta.stages` lists the five stages in order with `detail` text matching the log line (test with the mock client).
+- [x] Fixture key = SHA-256 per SDD §7.5 in `AnalysisPipeline.fixtureKey`; test: the same text uploaded as `.md`, pasted, and with a different file name yields the same key; a changed backlog changes the key.
+- [x] `CostEstimator` implements the SDD §7.6 formula with configured prices, 4 decimals HALF_UP; test: 4210 in / 5876 out / 0 write / 2304 read → `0.1348`.
+- [x] One INFO line per stage plus `analysis.done`, with the fields of SDD §11.1 and the MDC request id; test asserts lines exist and that none contains a known sentence from the test document.
+- [x] `AppException` from any stage propagates unchanged (test).
 
-**Notes:**
+**Notes:** The `ai_call` stage line is the client's own (`ai.call.done` / `ai.mock.hit`); the pipeline records its timing with detail `stop= in= out=`. `documentSha256` hashes the normalized text, so upload and paste agree. Both clarified in SDD §11.1. Log test reads MDC from logback events, because without a Spring context the console pattern omits `%X{requestId}`.
 
 ---
 

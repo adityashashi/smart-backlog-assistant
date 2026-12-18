@@ -1231,7 +1231,10 @@ logged in sanitized form (§8.2). The document is identified by the first 8 hex 
 | eval | INFO | `eval.sample id=sample-1 mode=mock required=17/18 advisory=1/1 score=0.94 result=FAIL` then `eval.done samples=3 passed=2 minScore=1.0 exit=5` |
 
 `meta.stages[].detail` carries the same key=value text as the stage line (without `ms`), so the UI and
-`run-log.txt` show the process too.
+`run-log.txt` show the process too. `pages=` appears only for PDFs. The `ai_call` lines come from the
+client (`ai.call.*` or `ai.mock.*`), so the pipeline logs no extra line for that stage, and its detail is
+`stop= in= out=`, a subset of `ai.call.done`. `sha=` and `InputInfo.documentSha256` hash the normalized
+document text in UTF-8, so upload and paste of the same text agree.
 
 ### §11.2 Request ids
 
