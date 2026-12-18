@@ -1,72 +1,126 @@
 # Implementation plan
 
-How the spec in `docs/SDD.md` and the 16 tasks in `docs/TASKS.md` become a finished submission, fast and without rework. This plan changes the order of the tasks and decides what runs in parallel. It does not change the spec; the SDD stays the source of truth.
+How the spec (`docs/SDD.md`) and the task queue (`docs/TASKS.md`) become a finished submission, fast and without rework. The SDD is the source of truth. This plan changes the order of the tasks and decides what runs in parallel.
+
+Revision 2: this version folds in a review that challenged revision 1 (see the end of this file).
 
 ## 1. Ground rules
 
-- **Source of truth:** SDD > TASKS > this plan. If the SDD is silent or wrong, stop, decide, and update the SDD in the same commit as the code.
-- **One task = one commit**, message `T-xx: <imperative summary>`. Author: Aditya Shashi `<adityatulip2@gmail.com>`. No trailers, no tool or AI attribution in code, comments or commit messages. The model id appears only in configuration.
-- **Naming:** identifiers describe the domain, not the vendor's product (`LiveBacklogAiClient`, not `<Vendor>Client`). `com.anthropic.*` imports stay confined to `ai.LiveBacklogAiClient` and `config.AiConfig` (SDD §3.3).
-- **Green on every commit:** `scripts/mvn.sh -B verify`, plus the frontend `lint`, `typecheck`, `test` and `build` whenever the frontend changes. Never commit red.
-- **Code style:** small classes, records for data, no speculative abstraction. Comments say *why*, not *what*. Stay inside the SDD §16 LOC budget.
-- **Mock first:** everything runs and is tested with no API key (D-20). No API key exists on the dev machine; see §5.
+- **Precedence:** SDD > TASKS > this plan. If the SDD is silent or wrong, decide, then update the SDD in the same commit as the code.
+- **Commits:**
+  - One task = one commit, `T-xx: <imperative summary>`, authored by Aditya Shashi `<adityatulip2@gmail.com>`.
+  - No trailers, and no tool or AI attribution in code, comments or commit messages. The model id appears only in configuration.
+  - `includeCoAuthoredBy` is off in `.claude/settings.json`, and every merge greps the commit body.
+- **Naming:** domain names, not vendor product names. Only `ai.LiveBacklogAiClient` and `config.AiConfig` import `com.anthropic.*` (SDD §3.3).
+- **Green on every commit:**
+  - Backend: `scripts/mvn.sh -B spotless:apply verify`.
+  - Frontend, when it changed: `lint`, `typecheck`, `test` and `build`.
+  - Hooks don't run for subagents, so workers run these checks themselves and the merge gate re-runs them.
+- **Code:** small classes, records for data, no speculative abstraction. Comments explain *why*. Stay inside the SDD §16 budget.
+- **Mock first:** everything runs and is tested without an API key (D-20). No key exists on the dev machine (§5).
 
 ## 2. Execution model
 
-- **Orchestrator** (main session): owns `main`, merges task branches in dependency order, runs the full verification after each merge, ticks TASKS.md and keeps the AI log.
-- **Workers** (subagents): each runs in its own **git worktree** (separate `backend/target`, so parallel Maven runs can't collide) on a branch named `task/T-xx`. A worker owns only the files its task lists, follows `.claude/skills/implement-task`, and commits on its branch.
-- **Merging:** rebase each branch onto `main` and fast-forward. Files are owned per task, so conflicts are limited to the shared hot spots listed in §4 and are resolved by the orchestrator.
-- **Contract first:** stage 1 lands every shared type and seam interface, so stage 2+ workers compile against real signatures instead of guessing.
+- **Orchestrator** (main session):
+  - Owns `main`, `docs/TASKS.md` and `docs/AI_LOG.md`.
+  - Runs the reviewer agents at merge.
+  - Rebases each task branch onto `main`, ticks the task and adds its AI_LOG line by amending that task's commit, so each task keeps one commit, then fast-forwards.
+- **Workers** (subagents):
+  - Each works in its own git worktree under `.claude/worktrees/` (gitignored) on branch `task/T-xx`.
+  - Each owns only the files its task lists, follows `.claude/skills/implement-task` with the overrides below, and commits on its branch.
+- **Worker overrides to `implement-task`:**
+  - Step 1: dependencies are satisfied by the stage, not by the TASKS ticks.
+  - Steps 4 and 7: no subagents; write the tests directly, and leave review to the orchestrator.
+  - Step 8: don't touch TASKS.md or AI_LOG.md; report notes in the final message instead.
+- **Resource limits:**
+  - At most 4 concurrent Maven workers, because the Docker VM has 8 GB. Use narrow `-Dtest=…` while iterating and run the full `verify` once at the end.
+  - No `pom.xml` edits by workers: `sba-m2` is shared with no lock across processes. Every dependency is already in the pom.
+  - Docker, compose and manual checks run only on `main`, one at a time, because they share the image tag and port 8080.
+- **Contract first:** stage 1 lands every shared type and signature, so workers compile against real code instead of guessing.
 
 ## 3. Stages
 
-| Stage | Tasks (parallel within a stage) | Gate to leave the stage |
-|---|---|---|
-| 0 Baseline | Commit spec, steering and scaffold as one baseline commit; create the private GitHub repo | `verify` green; baseline pushed (once GitHub auth exists) |
-| 1 Contracts | **T-01** (domain records, `AppProperties`, `AppException`/`ProblemType`) **+ seam signatures**: `ai.BacklogAiClient`, `ai.AiRequest`, `ai.AiResponse`, `ai.RenderedPrompt`, `input.SourceDocument`, `input.DocumentFormat`, `pipeline.AnalysisInput` | Compiles; record JSON round-trip test green |
-| 2 Leaves | **T-02** input · **T-03** validation · **T-04** prompt builder + prompts v0/v1 · **FE** T-11 + T-12 frontend, run as one worker against the SDD §4.3/§5.1 contract and a fixture JSON | Each branch green and merged |
-| 3 AI clients | **T-05** mock client + `AiConfig` · **T-08** live client: only `LiveBacklogAiClient` + WireMock tests; it adds its `AiConfig` branch after T-05 merges | Both merged; mock is the default with no key |
-| 4 Pipeline | **T-06** pipeline, cost, stage logging | Pipeline test with the mock client green |
-| 5 Edges | **T-07** CLI + Markdown (M1) · **T-09** REST + ProblemDetail + request ids | M1: `scripts/run-cli.sh --input=… --backlog=…` writes `result.json` and `stories.md` with no key |
-| 6 Eval + ship | **T-10** eval harness · **T-13** Docker + CI · **T-14m** synthetic mock fixtures (see §5) | `--eval` runs in mock mode; `docker compose up --build` serves the UI, which analyzes a sample with no key |
-| 7 Docs | **T-16** docs finalization, partial (live sections stay marked pending) | Every REQUIREMENTS §6 row points at existing evidence or is marked pending |
-| 8 Review | `code-review` skill (since the baseline commit) + an independent reviewer agent given only the code and spec → fix → commit `fix: …` | No unresolved high findings; all checks green; push |
+| Stage | Who | Content | Gate |
+|---|---|---|---|
+| 0 | orchestrator | Baseline commit `1af1bc7`; `.gitignore` worktrees entry; attribution off; GitHub remote | Baseline exists |
+| 1 | one worker on `main` | **T-01** plus the contracts in §4, `BacklogParser.canonicalJson` (static, with a determinism test), `samplesDir` auto-detection, the shared test helper `TestData`, and the TASKS/SDD edits in §6 | `verify` green |
+| 2 | ≤4 Maven workers + FE | **T-02** (+`SampleCatalog`, `SampleInfo`) · **T-03** (+`MarkdownRenderer` and its golden file) · **T-04 → T-05** (one worker, two commits) · **T-08** (rebased onto T-05 for `AiConfig`) · **FE** T-11 + T-12 (merges any time before stage 5) | Each branch green, reviewed, merged |
+| 3 | one worker | **T-06** pipeline, cost, stage logging | Pipeline test with the mock client green |
+| 4 | parallel | **T-07** CLI (M1) · **T-09** REST · **T-10** eval (rebased onto T-07 for the `CliRunner` dispatch) · **T-17** synthetic mock fixtures | M1 CLI run with no key; `--eval` in mock mode |
+| 5 | orchestrator | **T-13** Docker + CI finish, compose check; push, then CI | `docker compose up --build` serves the UI, which analyzes a sample with no key; CI green |
+| 6 | review | The `code-review` skill against base `1af1bc7`, plus an independent reviewer agent given only the code and the spec (checks include why-comments). Fixes are committed as `fix: …`. | No unresolved high findings; all checks green |
+| 7 | docs | **T-16** (keyless parts) + the keyless parts of PROMPTS.md | Every REQUIREMENTS §6 row points at existing evidence or is marked pending |
 
-Critical path: 0 → 1 → 2 (T-02/T-03/T-04) → 3 (T-05) → 4 → 5 → 6 → 7 → 8. The frontend worker runs off the critical path from stage 2 on and merges whenever it is done (before stage 6, which needs it for Docker).
+T-14 (live runs) and T-15 (prompt experiments) stay open and need an API key; each will update the docs in its own commit.
 
-## 4. Shared hot spots, with a single owner each
+## 4. Stage-1 contracts (pinned in code and in the SDD)
 
-| File | Owner | Others |
-|---|---|---|
-| `config/AiConfig.java` | T-05 creates it | T-08 adds the live branch after T-05 merges |
-| `cli/CliRunner.java` | T-07 creates it | T-10 adds the `--eval` dispatch |
-| `SmartBacklogApplication.java` | T-07 (CLI/web switch) | none |
-| `application.yml` | T-01 verifies it against SDD §13 | Later tasks only add keys that SDD §13 already lists |
-| `docs/TASKS.md`, `docs/AI_LOG.md` | Orchestrator only | Workers report notes in their final message |
-| `frontend/src/__fixtures__/analysis.json` | FE worker (built from the SDD §4.3 example) | T-14 replaces it with a live recording later |
+- **Input types:**
+  - `input.SourceDocument(String name, DocumentFormat format, String text, Integer pages)`.
+  - `input.DocumentFormat { MARKDOWN, TEXT, PDF }`, with lowercase wire values.
+- **Errors:**
+  - `model.AppException(ProblemType type, String detail)` with `retryAfterSeconds` and `with(key, value)` for ProblemDetail properties (SDD §7.4).
+  - `model.ProblemType` constants per SDD §5.3, each with `slug()`, `status()`, `title()` and `retryable()`.
+- **Configuration:** `config.AppProperties`, the full record tree from SDD §13 (`DataSize`, `Duration` and `BigDecimal` where typed), with `samplesDir` resolved against the repo root or `backend/`.
+- **AI seam:** `ai.BacklogAiClient`, `ai.AiRequest`, `ai.AiResponse` exactly as in SDD §7.1, plus `ai.RenderedPrompt(String system, String user, String docTagId, String backlogTagId)` and the mock-fixture record (SDD §7.5).
+- **Pipeline input:** `pipeline.AnalysisInput` per SDD §5.2.
+- **Signatures, as stubs that throw `UnsupportedOperationException` until their task lands:**
+  - `DocumentReader.read(String name, byte[] bytes)` and `readText(String text)`
+  - `BacklogParser.parse(byte[] jsonOrNull)`
+  - `ResultValidator.validate(…)`
+  - `SampleCatalog.list()` and `find(id)`
+  - `MarkdownRenderer.render(AnalysisResponse)`
+  - `AnalysisPipeline.run(AnalysisInput)`
+- **JSON:** inject Spring's `JsonMapper` (Jackson 3) everywhere; no ad-hoc mappers.
+- **Test data:** `src/test/java/com/smartbacklog/TestData.java`, holding one valid `BacklogResult` plus matching document text and backlog.
+- **Entry point:** `SmartBacklogApplication.main` is owned by T-01, with the CLI/web switch from SDD §3.2.
 
-## 5. No API key: what changes
+## 5. No API key
 
-- **T-08** is built and tested fully against WireMock (SDD §14.1). The live smoke call is deferred.
-- **T-14m** (replacing T-14 for now): hand-authored fixtures for the 3 samples in `samples/mock-responses/`, schema-valid and written to the rubric's "good output" definition. Each fixture file says it is **synthetic** (`"_note"` field or README), and TESTING.md states that the mock eval proves pipeline, validation and scoring mechanics, **not** model quality.
-- **T-14 live** and **T-15** (prompt experiments) stay open in TASKS.md, needing a key. PROMPTS.md keeps them as `planned`. Nothing claims a live result.
+- **T-08** is built and tested entirely against WireMock. The live smoke call moves to T-14.
+- **T-17 (new task): synthetic mock fixtures.**
+  - Hand-written, schema-valid responses for the 3 samples, with `recordedModel: "hand-written"`.
+  - The UI badge and README say **canned**, not "recorded".
+  - Fixture keys are computed by code after T-06 (sample 2 is a PDF, so its key depends on extraction), using a throwaway test that is not committed.
+  - TESTING.md states that the mock eval proves pipeline, validation and scoring mechanics, **not** model quality.
+  - CI keeps `--min-score=0` until T-14.
+- **T-14 and T-15** stay open. About $1 of API usage covers T-14 and meets the brief's "manually verify" step with real model output.
 
-## 6. Verification per stage
+## 6. Spec edits in stage 1
+
+- **Move files between tasks in TASKS:**
+  - `SampleCatalog` / `SampleInfo`: T-07 → T-02.
+  - `MarkdownRenderer`: T-07 → T-03.
+  - `canonicalJson`: T-02 → T-01.
+  - `samplesDir` detection: T-07 → T-01.
+- **Fix dependencies:** T-05 no longer depends on T-04; T-08 depends on T-05 only through `AiConfig`; T-09 depends on T-06, T-02 and T-03; T-11 depends on the SDD contract, not T-09. Add T-17.
+- **SDD:** add the §4 signatures above to §3.2/§6/§7.1 where they are missing.
+- **Frontend scaffold:** delete the empty `frontend/src/types/` and `frontend/src/api/` folders; the SDD uses `types.ts` and `api.ts`.
+
+## 7. Verification
 
 | Area | Command |
 |---|---|
-| Backend | `scripts/mvn.sh -B verify` (+ `spotless:apply` before commit) |
+| Backend | `scripts/mvn.sh -B spotless:apply verify` (gate: `spotless:check verify`) |
 | Frontend | `cd frontend && npm run lint && npm run typecheck && npm test -- --run && npm run build` |
-| M1 smoke | `scripts/run-cli.sh --input=samples/inputs/<s1> --backlog=samples/backlogs/<s1> --out=out/s1` |
+| M1 | `scripts/run-cli.sh --input=samples/inputs/<s1> --backlog=samples/backlogs/<s1> --out=out/s1` |
 | Eval | `scripts/run-cli.sh --eval` (mock) |
-| System | `docker compose up --build -d`, then `curl :8080/api/health`, `POST /api/samples/{id}/analyze`, then `docker compose down` |
+| System | `docker compose up --build -d`, then `curl :8080/api/health` and `POST /api/samples/{id}/analyze`, then `docker compose down` |
 
-## 7. Risks
+## 8. Risks
 
 | Risk | Mitigation |
 |---|---|
-| Parallel Maven runs collide | Worktree per worker (separate `target/`); the shared `sba-m2` cache is read-mostly once warm |
-| SDK structured-output schema differs from the records (unverified) | T-08 asserts the request body sent to WireMock; fallback per SDD §17.2 |
-| Workers drift from the spec | Contract-first stage 1; `spec-compliance-reviewer` before every merge |
-| LOC creep | `scripts/loc.sh` at stages 5 and 8; `code-quality-reviewer` flags it |
-| Synthetic fixtures read as real results | Labelled in the fixture, samples README and TESTING.md |
+| Maven runs collide or run out of memory | Worktree per worker; ≤4 Maven workers; narrow test runs |
+| The SDK's structured-output schema differs from the records (unverified) | T-08 asserts the request body WireMock receives; fallback per SDD §17.2 |
+| Workers drift from the spec | Contract-first stage 1; `spec-compliance-reviewer` at every merge |
+| LOC creep | `scripts/loc.sh` at stages 4 and 6; `code-quality-reviewer` |
+| Synthetic fixtures read as real results | "hand-written" in the fixture, "canned" in the UI and README, disclaimer in TESTING.md |
+| Attribution leaks into commits | Setting off; grep at merge |
+
+## Revision log
+
+- **r1 → r2** (an independent plan review, 2026-12-19):
+  - **Blockers fixed:** T-09 needed T-07's files; T-04 needed T-02's `canonicalJson`; the `implement-task` skill contradicted the parallel workflow.
+  - **Major fixes:** the stage-1 contract list was incomplete; `main()` had two owners; synthetic fixtures were mislabelled as "recorded"; review ran after docs (stale counts); commit attribution; worktree memory and port limits.
+  - **Also:** T-05 and T-08 start earlier, T-17 is registered, and docs moved after review.

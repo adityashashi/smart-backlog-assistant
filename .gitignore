@@ -42,3 +42,6 @@ logs/
 
 # ---- Local agent settings ----
 .claude/settings.local.json
+
+# ---- Agent worktrees ----
+.claude/worktrees/
