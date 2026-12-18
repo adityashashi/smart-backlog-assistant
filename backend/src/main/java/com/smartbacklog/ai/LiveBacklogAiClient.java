@@ -47,7 +47,6 @@ public final class LiveBacklogAiClient implements BacklogAiClient, DisposableBea
                 .format(BacklogResult.class)
                 .build();
         this.outputConfig = inDeclarationOrder(outputType.rawOutputConfig());
-        log.debug("ai.output.schema format={}", outputConfig.format().orElse(null));
     }
 
     /** The client for {@code AiConfig}'s live branch; the SDK reads ANTHROPIC_API_KEY and ANTHROPIC_BASE_URL. */
@@ -92,6 +91,7 @@ public final class LiveBacklogAiClient implements BacklogAiClient, DisposableBea
                     millisSince(start));
             return response;
         } catch (AppException | AnthropicException e) {
+            // Only SDK failures have an AI slug (SDD §7.4); anything else propagates as internal-error (§5.3).
             var mapped = e instanceof AnthropicException ae ? map(ae) : (AppException) e;
             var service = e instanceof AnthropicServiceException s ? s : null;
             // Class name only: an AnthropicInvalidDataException message carries the model's JSON.
@@ -103,15 +103,6 @@ public final class LiveBacklogAiClient implements BacklogAiClient, DisposableBea
                     service == null ? "-" : service.requestId().orElse("-"),
                     millisSince(start));
             throw mapped;
-        } catch (RuntimeException e) {
-            // The SDK's lazy parse can surface as a non-SDK exception (e.g. a Jackson error) whose message may
-            // carry model JSON, so log the class only and report it as invalid output.
-            log.error(
-                    "ai.call.failed type={} exception={} status=- anthropicRequestId=- ms={}",
-                    AI_OUTPUT_INVALID.slug(),
-                    e.getClass().getSimpleName(),
-                    millisSince(start));
-            throw new AppException(AI_OUTPUT_INVALID, "The reply could not be parsed.");
         }
     }
 

@@ -12,6 +12,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.verify;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.Mockito.mock;
@@ -232,17 +233,14 @@ class LiveBacklogAiClientTest {
     }
 
     @Test
-    void anUnexpectedRuntimeExceptionBecomesOutputInvalidAndLogsOnlyItsClass(CapturedOutput output) {
+    void aNonSdkExceptionPropagatesUnmappedForInternalError(CapturedOutput output) {
         var sdk = mock(AnthropicClient.class);
-        when(sdk.beta()).thenThrow(new IllegalArgumentException("{\"overview\":\"model text\"}"));
+        var bug = new IllegalArgumentException("{\"overview\":\"model text\"}");
+        when(sdk.beta()).thenThrow(bug);
 
-        var e = catchThrowableOfType(
-                AppException.class, () -> new LiveBacklogAiClient(sdk, props("medium", true)).analyze(REQUEST));
-
-        assertThat(e.type()).isEqualTo(ProblemType.AI_OUTPUT_INVALID);
-        assertThat(output)
-                .contains("ai.call.failed type=ai-output-invalid exception=IllegalArgumentException")
-                .doesNotContain("model text");
+        assertThat(catchThrowable(() -> new LiveBacklogAiClient(sdk, props("medium", true)).analyze(REQUEST)))
+                .isSameAs(bug);
+        assertThat(output).doesNotContain("ai.call.failed");
     }
 
     @Test
