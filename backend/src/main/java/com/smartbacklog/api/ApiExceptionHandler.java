@@ -2,6 +2,7 @@ package com.smartbacklog.api;
 
 import com.smartbacklog.model.AppException;
 import com.smartbacklog.model.ProblemType;
+import com.smartbacklog.model.RunMeta;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
 import java.util.Objects;
@@ -107,7 +108,7 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
     private static ProblemDetail withExtensions(ProblemDetail body, boolean retryable, String path) {
         body.setInstance(URI.create(path));
-        body.setProperty("requestId", MDC.get(RequestIdFilter.MDC_KEY));
+        body.setProperty("requestId", MDC.get(RunMeta.MDC_REQUEST_ID));
         body.setProperty("retryable", retryable);
         return body;
     }

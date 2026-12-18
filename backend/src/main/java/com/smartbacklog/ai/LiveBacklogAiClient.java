@@ -13,6 +13,7 @@ import com.anthropic.models.beta.messages.*;
 import com.smartbacklog.config.AppProperties;
 import com.smartbacklog.model.AppException;
 import com.smartbacklog.model.BacklogResult;
+import com.smartbacklog.model.StageTiming;
 import com.smartbacklog.model.TokenUsage;
 import java.io.InterruptedIOException;
 import java.lang.reflect.ParameterizedType;
@@ -88,7 +89,7 @@ public final class LiveBacklogAiClient implements BacklogAiClient, DisposableBea
                     u.outputTokens(),
                     u.cacheCreationInputTokens(),
                     u.cacheReadInputTokens(),
-                    millisSince(start));
+                    StageTiming.millisSince(start));
             return response;
         } catch (AppException | AnthropicException e) {
             // Only SDK failures have an AI slug (SDD §7.4); anything else propagates as internal-error (§5.3).
@@ -101,7 +102,7 @@ public final class LiveBacklogAiClient implements BacklogAiClient, DisposableBea
                     e.getClass().getSimpleName(),
                     service == null ? "-" : service.statusCode(),
                     service == null ? "-" : service.requestId().orElse("-"),
-                    millisSince(start));
+                    StageTiming.millisSince(start));
             throw mapped;
         }
     }
@@ -266,10 +267,6 @@ public final class LiveBacklogAiClient implements BacklogAiClient, DisposableBea
             out.put("required", JsonValue.from(order));
         }
         return JsonValue.from(out);
-    }
-
-    private static long millisSince(long startNanos) {
-        return (System.nanoTime() - startNanos) / 1_000_000;
     }
 
     @Override

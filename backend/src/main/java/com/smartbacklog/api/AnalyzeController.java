@@ -12,7 +12,6 @@ import com.smartbacklog.pipeline.AnalysisInput;
 import com.smartbacklog.pipeline.AnalysisPipeline;
 import com.smartbacklog.render.MarkdownRenderer;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.util.List;
 import java.util.Objects;
 import org.slf4j.Logger;
@@ -92,12 +91,7 @@ public class AnalyzeController {
     @PostMapping("/samples/{id}/analyze")
     public AnalysisResponse analyzeSample(@PathVariable String id) throws IOException {
         var sample = samples.find(id);
-        var input = new AnalysisInput(
-                sample.documentName(),
-                Files.readAllBytes(sample.documentPath()),
-                null,
-                sample.backlogName(),
-                Files.readAllBytes(sample.backlogPath()));
+        var input = AnalysisInput.fromSample(sample);
         logReceived("/api/samples/" + sample.id() + "/analyze", "sample", input);
         return pipeline.run(input);
     }

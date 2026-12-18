@@ -1,5 +1,6 @@
 package com.smartbacklog.api;
 
+import com.smartbacklog.model.RunMeta;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -19,7 +20,6 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class RequestIdFilter extends OncePerRequestFilter {
 
     static final String HEADER = "X-Request-Id";
-    static final String MDC_KEY = "requestId";
 
     // A caller-supplied id goes into logs and headers, so anything that could forge a log line or header is replaced.
     private static final Pattern VALID = Pattern.compile("[A-Za-z0-9._-]{1,64}");
@@ -31,14 +31,14 @@ public class RequestIdFilter extends OncePerRequestFilter {
         var id = incoming != null && VALID.matcher(incoming).matches()
                 ? incoming
                 : UUID.randomUUID().toString();
-        MDC.put(MDC_KEY, id);
+        MDC.put(RunMeta.MDC_REQUEST_ID, id);
         // Set before the chain runs: a committed error response can no longer take headers.
         response.setHeader(HEADER, id);
         try {
             chain.doFilter(request, response);
         } finally {
             // A pooled thread would otherwise carry this id into the next request's logs.
-            MDC.remove(MDC_KEY);
+            MDC.remove(RunMeta.MDC_REQUEST_ID);
         }
     }
 }
