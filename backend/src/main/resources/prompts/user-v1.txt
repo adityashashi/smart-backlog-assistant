@@ -1,0 +1,11 @@
+<source_document id="{{DOC_ID}}" name="{{DOC_NAME}}" format="{{DOC_FORMAT}}">
+{{DOCUMENT_TEXT}}
+</source_document id="{{DOC_ID}}">
+
+<existing_backlog id="{{BACKLOG_ID}}" item_count="{{ITEM_COUNT}}">
+{{BACKLOG_JSON}}
+</existing_backlog id="{{BACKLOG_ID}}">
+
+Analyse the source document against the existing backlog. Extract the key requirements with
+verbatim quotes first, then write the user stories, backlog analysis, open questions and
+assumptions, following the system instructions.
