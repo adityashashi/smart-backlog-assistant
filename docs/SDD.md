@@ -1144,8 +1144,10 @@ sourceQuote)` contains `norm(phrase)` for at least one phrase. Suspected and not
 
 ### §10.1 Markdown export (B5, `MarkdownRenderer.render(AnalysisResponse) → String`)
 
-Rules: model strings are written as-is except `|` → `\|` and newlines → space inside table cells; no
-emojis; sections with nothing to show print `_None._`; a story in `unsupportedStoryIds` gets
+Rules: every interpolated string (model output, ids, file name, client-posted meta) goes through `md()`:
+`<`, `>` and an entity-starting `&` are backslash-escaped and a `javascript:`/`vbscript:`/`data:` scheme becomes
+`javascript :`, so no raw HTML or script link reaches a Markdown viewer; inside table cells `|` → `\|` and
+newlines → space as well; no emojis; sections with nothing to show print `_None._`; a story in `unsupportedStoryIds` gets
 `**Warning: unsupported by verified quotes.**` under its heading; an unknown id is suffixed ` (unknown id)`
 (matched by id, as the UI does). Lines the example does not show: conflict `- {description} (requirements: …;
 backlog: …)`, gap `- {description} (related: …)`, assumption `- {statement} (stories: …)`, warning

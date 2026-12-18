@@ -56,9 +56,15 @@ class MarkdownRendererTest {
         assertThat(markdown.split("_None\\._", -1)).hasSize(11);
     }
 
+    @Test
+    void mdNeutralizesHtmlAndScriptLinksInAnyCase() {
+        assertThat(MarkdownRenderer.md("<img src=x onerror=alert(1)> [x](JaVaScRiPt:go) &#58; Q&A"))
+                .isEqualTo("\\<img src=x onerror=alert(1)\\> [x](JaVaScRiPt :go) \\&#58; Q&A");
+    }
+
     /**
      * TestData's result with R2 changed to a fabricated quote (so S2 is unsupported), a {@code |} and a newline in
-     * table cells, and an unknown id in the gap.
+     * table cells, and raw HTML, a script link, an entity and an unknown id in the gap.
      */
     private static AnalysisResponse response() {
         var base = TestData.RESULT;
@@ -77,7 +83,9 @@ class MarkdownRendererTest {
                 new BacklogAnalysis(
                         List.of(),
                         List.of(),
-                        List.of(new Gap("Nobody owns the CSV column layout.", List.of("R1", "S9"))),
+                        List.of(new Gap(
+                                "Nobody owns the <b>CSV</b> layout; see [notes](javascript:alert(1)) & R&amp;D.",
+                                List.of("R1", "S9"))),
                         base.backlogAnalysis().itemsToUpdate()),
                 base.openQuestions(),
                 base.assumptions());

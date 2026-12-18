@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 import org.springframework.stereotype.Component;
 
@@ -21,67 +22,12 @@ import org.springframework.stereotype.Component;
 public class MarkdownRenderer {
 
     private static final String NONE = "_None._";
-    private static final String DOCUMENT = """
-            # Backlog increment: %s
-
-            Mode: %s · Model: %s · Prompt: %s · Generated: %s
-            Validation: %s · Quotes: %d verified, %d fuzzy, %d not found
-
-            ## Summary
-
-            %s
-
-            %s
-
-            **Out of scope**
-            %s
-
-            ## User stories
-
-            %s
-
-            ## Backlog analysis
-
-            **Duplicates**
-            %s
-
-            **Conflicts**
-            %s
-
-            **Gaps**
-            %s
-
-            **Suggested updates to existing items**
-            %s
-
-            ## Open questions
-            %s
-
-            ## Assumptions
-            %s
-
-            ## Validation warnings
-            %s
-
-            ## Run
-            Tokens: %,d in / %,d out / %,d cache read · Estimated cost: $%s · Latency: %.1f s
-            """;
-    private static final String STORY = """
-            ### %s. %s
-
-            %sAs a **%s**, I want **%s**, so that **%s**.
-
-            %s
-
-            - Priority: **%s**: %s
-            - Category: %s · Estimate: %s · Sources: %s · Related backlog: %s
-
-            Acceptance criteria:
-            %s""";
     private static final String TABLE_HEAD = """
             | ID | Requirement | Kind | Source quote | Quote check |
             |---|---|---|---|---|
             """;
+    private static final Pattern RAW_HTML = Pattern.compile("[<>]|&(?=#|\\w+;)");
+    private static final Pattern SCRIPT_SCHEME = Pattern.compile("(?i)\\b(javascript|vbscript|data):");
 
     public String render(AnalysisResponse response) {
         var r = response.result();
@@ -95,65 +41,89 @@ public class MarkdownRenderer {
         var a = r.backlogAnalysis();
         var q = v.quotes();
         var usage = m.usage();
-        // Locale.ROOT keeps "4,210" and "41.9" the same on every machine that renders the export.
-        return String.format(
-                Locale.ROOT,
-                DOCUMENT,
-                m.input().documentName(),
-                m.mode(),
-                m.model(),
-                m.promptVersion(),
-                m.generatedAt(),
-                v.status(),
-                q.verified(),
-                q.fuzzy(),
-                q.notFound(),
-                r.summary().overview(),
-                reqs.isEmpty()
-                        ? NONE
-                        : TABLE_HEAD
-                                + lines(
-                                        reqs,
-                                        k -> "| %s | %s | %s | \"%s\" | %s |"
-                                                .formatted(
+        var stories = r.stories().stream()
+                .map(s -> story(s, ids, v.unsupportedStoryIds().contains(s.id())))
+                .toList();
+        return new StringBuilder()
+                .append(fmt(
+                        """
+                        # Backlog increment: %s
+
+                        Mode: %s · Model: %s · Prompt: %s · Generated: %s
+                        Validation: %s · Quotes: %d verified, %d fuzzy, %d not found
+
+                        ## Summary
+
+                        %s
+
+                        """,
+                        m.input().documentName(),
+                        m.mode(),
+                        m.model(),
+                        m.promptVersion(),
+                        m.generatedAt(),
+                        v.status(),
+                        q.verified(),
+                        q.fuzzy(),
+                        q.notFound(),
+                        r.summary().overview()))
+                .append(
+                        reqs.isEmpty()
+                                ? NONE
+                                : TABLE_HEAD
+                                        + lines(
+                                                reqs,
+                                                k -> fmt(
+                                                        "| %s | %s | %s | \"%s\" | %s |",
                                                         cell(k.id()),
                                                         cell(k.statement()),
                                                         k.kind(),
                                                         cell(k.sourceQuote()),
-                                                        checks.get(k.id()))),
-                lines(r.summary().outOfScope(), s -> "- " + s),
-                r.stories().isEmpty()
-                        ? NONE
-                        : r.stories().stream()
-                                .map(s -> story(s, ids, v.unsupportedStoryIds().contains(s.id())))
-                                .collect(joining("\n\n")),
-                lines(
+                                                        checks.get(k.id()))))
+                .append("\n\n")
+                .append(section("**Out of scope**", r.summary().outOfScope(), s -> fmt("- %s", s)))
+                .append("## User stories\n\n")
+                .append(stories.isEmpty() ? NONE : String.join("\n\n", stories))
+                .append("\n\n## Backlog analysis\n\n")
+                .append(section(
+                        "**Duplicates**",
                         a.duplicates(),
-                        d -> "- %s duplicates %s: %s"
-                                .formatted(ids.of(d.requirementId()), ids.of(d.backlogId()), d.explanation())),
-                lines(
+                        d -> fmt(
+                                "- %s duplicates %s: %s",
+                                ids.of(d.requirementId()), ids.of(d.backlogId()), d.explanation())))
+                .append(section(
+                        "**Conflicts**",
                         a.conflicts(),
-                        c -> "- %s (requirements: %s; backlog: %s)"
-                                .formatted(c.description(), ids.of(c.requirementIds()), ids.of(c.backlogIds()))),
-                lines(a.gaps(), g -> "- %s (related: %s)".formatted(g.description(), ids.of(g.relatedIds()))),
-                lines(
+                        c -> fmt(
+                                "- %s (requirements: %s; backlog: %s)",
+                                c.description(), ids.of(c.requirementIds()), ids.of(c.backlogIds()))))
+                .append(section(
+                        "**Gaps**", a.gaps(), g -> fmt("- %s (related: %s)", g.description(), ids.of(g.relatedIds()))))
+                .append(section(
+                        "**Suggested updates to existing items**",
                         a.itemsToUpdate(),
-                        u -> "- %s: %s (%s)".formatted(ids.of(u.backlogId()), u.suggestedChange(), u.reason())),
-                lines(
+                        u -> fmt("- %s: %s (%s)", ids.of(u.backlogId()), u.suggestedChange(), u.reason())))
+                .append(section(
+                        "## Open questions",
                         r.openQuestions(),
-                        o -> "- **%s** %s (stories: %s)%s"
-                                .formatted(
-                                        o.id(),
-                                        o.question(),
-                                        ids.of(o.storyIds()),
-                                        o.sourceQuote().isBlank() ? "" : " Quote: \"" + o.sourceQuote() + "\"")),
-                lines(r.assumptions(), s -> "- %s (stories: %s)".formatted(s.statement(), ids.of(s.storyIds()))),
-                lines(v.warnings(), w -> "- %s at %s: %s".formatted(w.code(), w.path(), w.message())),
-                usage.inputTokens(),
-                usage.outputTokens(),
-                usage.cacheReadInputTokens(),
-                m.estimatedCostUsd().setScale(4, RoundingMode.HALF_UP).toPlainString(),
-                m.latencyMs() / 1000.0);
+                        o -> fmt("- **%s** %s (stories: %s)", o.id(), o.question(), ids.of(o.storyIds()))
+                                + (o.sourceQuote().isBlank() ? "" : fmt(" Quote: \"%s\"", o.sourceQuote()))))
+                .append(section(
+                        "## Assumptions",
+                        r.assumptions(),
+                        s -> fmt("- %s (stories: %s)", s.statement(), ids.of(s.storyIds()))))
+                .append(section(
+                        "## Validation warnings",
+                        v.warnings(),
+                        w -> fmt("- %s at %s: %s", w.code(), w.path(), w.message())))
+                .append(fmt(
+                        "## Run\nTokens: %,d in / %,d out / %,d cache read · Estimated cost: $%s · Latency: %.1f s\n",
+                        usage.inputTokens(),
+                        usage.outputTokens(),
+                        usage.cacheReadInputTokens(),
+                        m.estimatedCostUsd().setScale(4, RoundingMode.HALF_UP).toPlainString(),
+                        m.latencyMs() / 1000.0))
+                .toString();
     }
 
     private static String story(Story s, Ids ids, boolean unsupported) {
@@ -161,28 +131,37 @@ public class MarkdownRenderer {
         var criteria = acs.isEmpty()
                 ? NONE
                 : IntStream.range(0, acs.size())
-                        .mapToObj(j -> (j + 1)
-                                + ". **Given** %s, **when** %s, **then** %s."
-                                        .formatted(
-                                                acs.get(j).given(),
-                                                acs.get(j).when(),
-                                                acs.get(j).then()))
+                        .mapToObj(j -> fmt(
+                                "%d. **Given** %s, **when** %s, **then** %s.",
+                                j + 1,
+                                acs.get(j).given(),
+                                acs.get(j).when(),
+                                acs.get(j).then()))
                         .collect(joining("\n"));
-        return STORY.formatted(
-                s.id(),
-                s.title(),
-                unsupported ? "**Warning: unsupported by verified quotes.**\n\n" : "",
-                s.role(),
-                s.goal(),
-                s.benefit(),
-                s.description(),
-                s.priority(),
-                s.priorityRationale(),
-                s.category(),
-                s.estimate(),
-                ids.of(s.sourceRefs()),
-                ids.of(s.relatedBacklogIds()),
-                criteria);
+        return fmt("### %s. %s\n\n", s.id(), s.title())
+                + (unsupported ? "**Warning: unsupported by verified quotes.**\n\n" : "")
+                + fmt(
+                        """
+                        As a **%s**, I want **%s**, so that **%s**.
+
+                        %s
+
+                        - Priority: **%s**: %s
+                        - Category: %s · Estimate: %s · Sources: %s · Related backlog: %s
+
+                        Acceptance criteria:
+                        """,
+                        s.role(),
+                        s.goal(),
+                        s.benefit(),
+                        s.description(),
+                        s.priority(),
+                        s.priorityRationale(),
+                        s.category(),
+                        s.estimate(),
+                        ids.of(s.sourceRefs()),
+                        ids.of(s.relatedBacklogIds()))
+                + criteria;
     }
 
     private record Ids(Set<String> unknown) {
@@ -195,11 +174,36 @@ public class MarkdownRenderer {
         }
     }
 
+    /** A heading line, one line per item (or {@code _None._}), then a blank line. */
+    private static <T> String section(String title, List<T> items, Function<T, String> line) {
+        return title + "\n" + lines(items, line) + "\n\n";
+    }
+
     private static <T> String lines(List<T> items, Function<T, String> line) {
         return items.isEmpty() ? NONE : items.stream().map(line).collect(joining("\n"));
     }
 
-    /** Only table cells need escaping: a {@code |} or a line break there would split the row. */
+    /**
+     * Every String argument is model output or client input, so each goes through {@link #md}; the template is
+     * ours. Locale.ROOT keeps "4,210" and "41.9" the same on every machine that renders the export.
+     */
+    private static String fmt(String template, Object... args) {
+        for (int i = 0; i < args.length; i++) {
+            if (args[i] instanceof String text) args[i] = md(text);
+        }
+        return String.format(Locale.ROOT, template, args);
+    }
+
+    /**
+     * Untrusted text must not become markup in a viewer: {@code <}, {@code >} and entity-starting {@code &} are
+     * backslash-escaped (literal in CommonMark), and a script scheme loses its colon so no link can run it.
+     */
+    static String md(String text) {
+        var escaped = RAW_HTML.matcher(text).replaceAll("\\\\$0");
+        return SCRIPT_SCHEME.matcher(escaped).replaceAll("$1 :");
+    }
+
+    /** Table cells also need {@code |} escaped and line breaks flattened, or the row would split. */
     private static String cell(String text) {
         return text.replace("|", "\\|").replaceAll("\\R", " ");
     }

@@ -54,7 +54,7 @@ _None._
 _None._
 
 **Gaps**
-- Nobody owns the CSV column layout. (related: R1, S9 (unknown id))
+- Nobody owns the \<b\>CSV\</b\> layout; see [notes](javascript :alert(1)) & R\&amp;D. (related: R1, S9 (unknown id))
 
 **Suggested updates to existing items**
 - LUM-3: Add an Export button to the settings page. (R1 places the export there.)
