@@ -26,15 +26,6 @@
       "Bash(git add *)",
       "Bash(git commit *)"
     ],
-    "ask": [
-      "Bash(APP_AI_MODE=live *)",
-      "Bash(git reset --hard*)",
-      "Bash(git clean*)",
-      "Bash(rm -rf *)",
-      "Bash(npm install*)",
-      "Bash(npm i *)",
-      "Bash(npx *)"
-    ],
     "deny": [
       "Bash(git push*)",
       "Read(**/.env)",
@@ -104,5 +95,9 @@
       }
     ]
   },
-  "includeCoAuthoredBy": false
+  "includeCoAuthoredBy": false,
+  "attribution": {
+    "commit": "",
+    "pr": ""
+  }
 }
