@@ -37,11 +37,11 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     private final String uploadLimitDetail;
 
     public ApiExceptionHandler(
-            @Value("${spring.servlet.multipart.max-file-size}") DataSize maxFileSize,
-            @Value("${spring.servlet.multipart.max-request-size}") DataSize maxRequestSize) {
+            @Value("${app.limits.max-file-bytes}") DataSize maxDocument,
+            @Value("${app.limits.max-backlog-bytes}") DataSize maxBacklog) {
         // The resolver aborts before counting the bytes, so the detail can name only the limits.
-        this.uploadLimitDetail = "The upload exceeds the size limit of %d MB per file and %d MB per request."
-                .formatted(maxFileSize.toMegabytes(), maxRequestSize.toMegabytes());
+        this.uploadLimitDetail = "The upload exceeds the size limit of %d MB per document and %d MB per backlog."
+                .formatted(maxDocument.toMegabytes(), maxBacklog.toMegabytes());
     }
 
     @ExceptionHandler(AppException.class)

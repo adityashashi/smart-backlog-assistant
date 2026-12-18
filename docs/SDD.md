@@ -168,7 +168,7 @@ flowchart LR
 ```
 com.smartbacklog
 ├── SmartBacklogApplication
-├── api         AnalyzeController, ApiExceptionHandler, RequestIdFilter
+├── api         AnalyzeController, ApiExceptionHandler, RequestIdFilter, UploadLimitsConfig
 ├── cli         CliRunner
 ├── pipeline    AnalysisPipeline, AnalysisInput, CostEstimator
 ├── input       DocumentReader, TextNormalizer, SourceDocument, DocumentFormat, BacklogParser, SampleCatalog, SampleInfo
@@ -400,9 +400,10 @@ Example (abbreviated: requirements R2–R7, other stories and questions omitted)
 
 | Limit | Default | Property | On breach |
 |---|---|---|---|
-| Document file size | 5 MB | `app.limits.max-file-bytes` and `spring.servlet.multipart.max-file-size` | 413 `input-too-large` |
+| Document file size | 5 MB | `app.limits.max-file-bytes` (also the multipart per-file limit) | 413 `input-too-large` |
 | Backlog file size | 1 MB | `app.limits.max-backlog-bytes` | 413 `input-too-large` |
-| Multipart request | 7 MB | `spring.servlet.multipart.max-request-size` | 413 `input-too-large` |
+| Multipart request | 7 MB | derived: file + backlog limits + 1 MB form overhead (`api.UploadLimitsConfig`) | 413 `input-too-large` |
+| PDF pages | 500 | constant `DocumentReader.MAX_PDF_PAGES` (§6.3) | 413 `input-too-large` |
 | Document text after extraction/normalization | 150,000 chars | `app.limits.max-document-chars` | 413 `input-too-large` |
 | Pasted `text` field | 150,000 chars | same property | 413 `input-too-large` |
 | Backlog items | 200 | `app.limits.max-backlog-items` | 413 `input-too-large` |
@@ -454,8 +455,8 @@ backlog from `app.samples-dir` and runs the same pipeline. Unknown id → 404 `s
 
 **`POST /api/export/markdown`** (`application/json` body: an `AnalysisResponse`) → `200`
 `text/markdown; charset=UTF-8`, `Content-Disposition: attachment; filename="stories.md"`, body from
-`MarkdownRenderer` (§10.1). Stateless: the UI posts back the response it already holds. Malformed body →
-400 `invalid-request`.
+`MarkdownRenderer` (§10.1). Stateless: the UI posts back the response it already holds. Malformed body, or
+a null field the renderer needs at any depth → 400 `invalid-request`.
 
 **`GET /api/health`** → `200`
 
@@ -470,16 +471,17 @@ The actuator dependency from the scaffold may stay for `/actuator/health`, but t
 
 1. Neither or both of `document`/`text` → 400 `invalid-request`, detail "Provide exactly one of
    'document' (file) or 'text' (pasted text)."
-2. `text` present but blank after trim → 422 `empty-document`.
+2. `text` present but blank after trim → 422 `empty-document` (from `DocumentReader.readText`, the one check).
 3. The controller never reads file bytes beyond the limits; multipart limits reject oversize uploads first.
-4. Original filenames are sanitized before use anywhere (§8.2) and never used as paths.
+4. Original filenames are sanitized before use anywhere (§8.2, `SourceDocument.safeName`) and never used as paths.
 5. Upload, paste, sample and CLI all build the same `AnalysisInput(documentName, documentBytes,
    pastedText, backlogName, backlogBytes)`, so the pipeline (and the mock fixture key, §7.5) cannot tell them
    apart.
 
 ### §5.3 Error catalogue (RFC 9457)
 
-`spring.mvc.problemdetails.enabled=true`. `type` is `urn:smart-backlog:problem:<slug>`. Every body has
+Spring MVC's own errors render through the same advice (it extends `ResponseEntityExceptionHandler`, so Boot's
+`spring.mvc.problemdetails.enabled` handler would back off and is not set). `type` is `urn:smart-backlog:problem:<slug>`. Every body has
 `type`, `title`, `status`, `detail`, `instance` (request path) and two extension members: `requestId` and
 `retryable` (boolean). `ProblemType` (package `model`) is the single source of slug, status, title and
 retryable (`slug()`, `status()`, `title()`, `retryable()`); `AppException(ProblemType type, String detail)` carries
@@ -491,7 +493,7 @@ it. `AppException(type, detail, Integer retryAfterSeconds)` adds the `Retry-Afte
 | `invalid-request` | 400 | Invalid request | no | Neither/both of document and text; malformed export body; missing part types |
 | `invalid-backlog` | 400 | Invalid backlog | no | Backlog not JSON (detail gives line/column), not object/array, item without `id`/`title`, duplicate ids (detail names the id) |
 | `sample-not-found` | 404 | Sample not found | no | Unknown `{id}` |
-| `input-too-large` | 413 | Input too large | no | Any §4.4 limit; `MaxUploadSizeExceededException`; SDK `ContentTooLargeException` |
+| `input-too-large` | 413 | Input too large | no | Any §4.4 limit (incl. PDF pages); `MaxUploadSizeExceededException`; SDK `ContentTooLargeException` |
 | `unsupported-file-type` | 415 | Unsupported file type | no | Extension not allowed; extension/magic mismatch; text not valid UTF-8 or contains NUL bytes |
 | `empty-document` | 422 | Empty document | no | Zero-byte file or blank text after normalization |
 | `unreadable-pdf` | 422 | Unreadable PDF | no | Encrypted/password-protected, corrupt, or no extractable text (scanned) |
@@ -1365,17 +1367,16 @@ binding. Secrets come only from the environment; `application.yml` never contain
 | `APP_AI_PRICE_OUTPUT_PER_MTOK` | `app.ai.price.output-per-mtok` | `20.00` | `CostEstimator` |
 | `APP_AI_PRICE_CACHE_WRITE_PER_MTOK` | `app.ai.price.cache-write-per-mtok` | `5.00` | `CostEstimator` |
 | `APP_AI_PRICE_CACHE_READ_PER_MTOK` | `app.ai.price.cache-read-per-mtok` | `0.20` | `CostEstimator` |
-| `APP_LIMITS_MAX_FILE_BYTES` | `app.limits.max-file-bytes` | `5MB` | `DocumentReader` |
-| `APP_LIMITS_MAX_BACKLOG_BYTES` | `app.limits.max-backlog-bytes` | `1MB` | `BacklogParser` |
+| `APP_LIMITS_MAX_FILE_BYTES` | `app.limits.max-file-bytes` | `5MB` | `DocumentReader`, `UploadLimitsConfig` |
+| `APP_LIMITS_MAX_BACKLOG_BYTES` | `app.limits.max-backlog-bytes` | `1MB` | `BacklogParser`, `UploadLimitsConfig` |
 | `APP_LIMITS_MAX_DOCUMENT_CHARS` | `app.limits.max-document-chars` | `150000` | `DocumentReader` |
 | `APP_LIMITS_MAX_BACKLOG_ITEMS` | `app.limits.max-backlog-items` | `200` | `BacklogParser` |
 | `APP_SAMPLES_DIR` | `app.samples-dir` | empty = auto-detect: the first of `./samples`, `../samples` that contains `rubrics/` (works from the repo root, as `scripts/run-cli.sh` runs, and from `backend/`, as Maven runs); startup fails if neither exists. Docker sets `/app/samples` | `SampleCatalog` (also for `EvalRunner`, via `rubricsDir()`, since `eval` may not import `config`), `MockBacklogAiClient` |
-| — | `spring.servlet.multipart.max-file-size` / `max-request-size` | `5MB` / `7MB` | Spring |
+| — | multipart per-file / per-request limits | derived from the two byte limits: `5MB` / `7MB` | `api.UploadLimitsConfig` (a bean: placeholders cannot add) |
 | — | `server.tomcat.max-swallow-size` | `8MB` | Tomcat (clean 413 instead of a reset) |
-| — | `spring.mvc.problemdetails.enabled` | `true` | Spring |
 | — | `spring.threads.virtual.enabled` | `true` | Spring (blocking SDK calls) |
 | `LOGGING_STRUCTURED_FORMAT_CONSOLE` | `logging.structured.format.console` | unset (human-readable) | Spring; set `ecs` for JSON logs |
-| `SERVER_PORT` | `server.port` | `8080` | Spring |
+| `SERVER_PORT` | `server.port` | `8080` (Spring's default, not set in `application.yml`) | Spring |
 
 ---
 

@@ -39,6 +39,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.TestPropertySource;
@@ -46,8 +47,10 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @WebMvcTest
+@Import(MarkdownRenderer.class) // real renderer: the export's null handling depends on what it throws
 @TestPropertySource(properties = "app.ai.mode=mock")
 class AnalyzeControllerTest {
 
@@ -64,9 +67,6 @@ class AnalyzeControllerTest {
 
     @MockitoBean
     SampleCatalog samples;
-
-    @MockitoBean
-    MarkdownRenderer renderer;
 
     /** The health endpoint reads the resolved mode from the client bean, which is not part of the web slice. */
     @TestConfiguration
@@ -168,18 +168,6 @@ class AnalyzeControllerTest {
     }
 
     @Test
-    void blankPastedTextIsAnEmptyDocument() {
-        var result = mvc.post()
-                .uri("/api/analyze")
-                .multipart()
-                .param("text", "  \n ")
-                .exchange();
-
-        assertProblem(result, ProblemType.EMPTY_DOCUMENT);
-        verifyNoInteractions(pipeline);
-    }
-
-    @Test
     void listsSamples() {
         given(samples.list())
                 .willReturn(List.of(new SampleInfo(
@@ -226,8 +214,6 @@ class AnalyzeControllerTest {
 
     @Test
     void exportsMarkdownAsAnAttachment() {
-        given(renderer.render(any())).willReturn("# Backlog increment ✓\n");
-
         var result = mvc.post()
                 .uri("/api/export/markdown")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -238,10 +224,8 @@ class AnalyzeControllerTest {
                 .hasStatusOk()
                 .hasHeader("Content-Type", "text/markdown;charset=UTF-8")
                 .hasHeader("Content-Disposition", "attachment; filename=\"stories.md\"")
-                .hasBodyTextEqualTo("# Backlog increment ✓\n");
-        var rendered = ArgumentCaptor.forClass(AnalysisResponse.class);
-        verify(renderer).render(rendered.capture());
-        assertThat(rendered.getValue()).isEqualTo(response("req-1"));
+                .bodyText()
+                .startsWith("# Backlog increment: " + TestData.DOCUMENT_NAME + "\n");
     }
 
     @Test
@@ -264,7 +248,20 @@ class AnalyzeControllerTest {
                 .exchange();
 
         assertProblem(result, ProblemType.INVALID_REQUEST);
-        verifyNoInteractions(renderer);
+    }
+
+    @Test
+    void exportBodyWithNullNestedFieldsIsAnInvalidRequest() {
+        ObjectNode body = jsonMapper.valueToTree(response("req-1"));
+        body.withObject("result").putNull("summary");
+
+        var result = mvc.post()
+                .uri("/api/export/markdown")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body.toString())
+                .exchange();
+
+        assertProblem(result, ProblemType.INVALID_REQUEST);
     }
 
     @Test

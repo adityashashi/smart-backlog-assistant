@@ -6,20 +6,11 @@
 spring:
   application:
     name: smart-backlog-assistant
-  servlet:
-    multipart:
-      enabled: true
-      max-file-size: 5MB
-      max-request-size: 7MB # document (5MB) + backlog (1MB) + form overhead (SDD §4.4)
-  mvc:
-    problemdetails:
-      enabled: true # Spring MVC's own errors render as RFC 9457 ProblemDetail
   threads:
     virtual:
       enabled: true # the SDK call blocks; virtual threads keep that cheap
 
 server:
-  port: 8080
   tomcat:
     max-swallow-size: 8MB # oversize uploads get a clean 413 instead of a reset connection
 
@@ -51,7 +42,7 @@ app:
       cache-write-per-mtok: 5.00
       cache-read-per-mtok: 0.20
   limits:
-    max-file-bytes: 5MB
+    max-file-bytes: 5MB # the multipart limits derive from this and max-backlog-bytes (api.UploadLimitsConfig)
     max-backlog-bytes: 1MB
     max-document-chars: 150000 # document text after extraction/normalization; over it is a 413, never truncated
     max-backlog-items: 200

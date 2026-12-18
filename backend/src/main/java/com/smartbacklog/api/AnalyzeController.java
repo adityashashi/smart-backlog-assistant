@@ -4,6 +4,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 
 import com.smartbacklog.input.SampleCatalog;
 import com.smartbacklog.input.SampleInfo;
+import com.smartbacklog.input.SourceDocument;
 import com.smartbacklog.model.AnalysisResponse;
 import com.smartbacklog.model.AppException;
 import com.smartbacklog.model.ProblemType;
@@ -73,9 +74,6 @@ public class AnalyzeController {
             throw new AppException(
                     ProblemType.INVALID_REQUEST, "Provide exactly one of 'document' (file) or 'text' (pasted text).");
         }
-        if (text != null && text.isBlank()) {
-            throw new AppException(ProblemType.EMPTY_DOCUMENT, "The pasted text is blank.");
-        }
         // Size limits were enforced by the multipart resolver before this method ran (SDD §5.2 rule 3).
         var backlogName = backlog == null ? null : fileName(backlog);
         var backlogBytes = backlog == null ? null : backlog.getBytes();
@@ -107,10 +105,14 @@ public class AnalyzeController {
     /** Stateless: the UI posts back the response it already holds, so the server keeps no analysis around. */
     @PostMapping("/export/markdown")
     public ResponseEntity<String> exportMarkdown(@RequestBody AnalysisResponse response) {
-        if (response.result() == null || response.validation() == null || response.meta() == null) {
+        String markdown;
+        try {
+            markdown = renderer.render(response);
+        } catch (NullPointerException e) {
+            // The body is client-built and model records carry no validation (SDD §3.3), so any missing nested
+            // field surfaces here; it is the client's malformed body, not a server fault.
             throw new AppException(
-                    ProblemType.INVALID_REQUEST,
-                    "The body must be an analysis response with result, validation and meta.");
+                    ProblemType.INVALID_REQUEST, "The body must be a complete analysis response (a field is null).");
         }
         return ResponseEntity.ok()
                 .contentType(MARKDOWN)
@@ -120,7 +122,7 @@ public class AnalyzeController {
                                 .filename("stories.md")
                                 .build()
                                 .toString())
-                .body(renderer.render(response));
+                .body(markdown);
     }
 
     @GetMapping("/health")
@@ -137,7 +139,7 @@ public class AnalyzeController {
                 "request.received endpoint={} source={} docName={} docBytes={} backlogBytes={}",
                 endpoint,
                 source,
-                sanitize(input.documentName()),
+                SourceDocument.safeName(input.documentName()),
                 docBytes,
                 backlogBytes);
     }
@@ -145,11 +147,5 @@ public class AnalyzeController {
     // A part without a file name becomes "", which the reader rejects as an unsupported type instead of an NPE.
     private static String fileName(MultipartFile file) {
         return Objects.requireNonNullElse(file.getOriginalFilename(), "");
-    }
-
-    /** SDD §8.2's rule: a client-chosen file name could otherwise forge log lines. */
-    private static String sanitize(String name) {
-        var safe = name.replaceAll("[^A-Za-z0-9._ -]", "_");
-        return safe.length() > 100 ? safe.substring(0, 100) : safe;
     }
 }

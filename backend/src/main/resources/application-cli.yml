@@ -1,7 +1,6 @@
-# Active under the "cli" profile (D-19): one-shot batch run, no web server.
+# Active under the "cli" profile (D-19): one-shot batch run; main() already selects no web server.
 spring:
   main:
-    web-application-type: none
     banner-mode: "off"
 
 logging:
