@@ -1,0 +1,14 @@
+{
+  "project": "Pocketly Mobile",
+  "exported_at": "2026-12-13",
+  "items": [
+    {"id": "PKT-101", "title": "KYC onboarding flow", "description": "Identity verification during sign-up.", "type": "epic", "priority": "high", "status": "done", "labels": ["onboarding"]},
+    {"id": "PKT-104", "title": "Face ID / fingerprint login", "description": "Biometric unlock on app open.", "type": "story", "priority": "medium", "status": "done", "labels": ["auth"]},
+    {"id": "PKT-109", "title": "Auto-logout after inactivity", "description": "Log the user out after 30 minutes of inactivity.", "type": "story", "priority": "medium", "status": "todo", "labels": ["auth", "security"]},
+    {"id": "PKT-112", "title": "Export transactions to CSV", "description": "User can export their full transaction history as a CSV file.", "type": "story", "priority": "low", "status": "todo", "labels": ["transactions"]},
+    {"id": "PKT-115", "title": "Pending transactions duplicated after pull-to-refresh", "description": "On iOS, pending card transactions appear twice after refreshing the list.", "type": "bug", "priority": "high", "status": "todo", "labels": ["ios", "transactions"]},
+    {"id": "PKT-118", "title": "Savings pots", "description": "Create named savings pots and move money in and out manually.", "type": "story", "priority": "high", "status": "in_progress", "labels": ["savings"]},
+    {"id": "PKT-120", "title": "Upgrade React Native to 0.80", "description": "Current version is out of support.", "type": "task", "priority": "medium", "status": "todo", "labels": ["tech-debt"]},
+    {"id": "PKT-122", "title": "Auto-categorise spending", "description": "Tag transactions as groceries, transport, etc.", "type": "story", "priority": "low", "status": "todo", "labels": ["insights"]}
+  ]
+}

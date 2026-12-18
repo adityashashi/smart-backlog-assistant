@@ -1,0 +1,22 @@
+{
+  "id": "msg_01TestStructured",
+  "type": "message",
+  "role": "assistant",
+  "model": "claude-opus-5-5",
+  "content": [
+    { "type": "thinking", "thinking": "", "signature": "test-signature" },
+    {
+      "type": "text",
+      "text": "{\"keyRequirements\":[\"Users can reset passwords via email\"],\"stories\":[{\"title\":\"Password reset\",\"asA\":\"registered user\",\"iWant\":\"to reset my password by email\",\"soThat\":\"I can regain access\",\"description\":\"...\",\"acceptanceCriteria\":[{\"given\":\"a registered email\",\"when\":\"I request a reset\",\"then\":\"a reset link is sent\"}],\"priority\":\"MUST\",\"category\":\"FEATURE\",\"links\":[],\"sourceQuote\":\"users keep getting locked out\"}]}"
+    }
+  ],
+  "stop_reason": "end_turn",
+  "stop_sequence": null,
+  "stop_details": null,
+  "usage": {
+    "input_tokens": 2048,
+    "output_tokens": 512,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0
+  }
+}

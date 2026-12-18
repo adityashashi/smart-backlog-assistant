@@ -1,0 +1,75 @@
+# CI per SDD §15.4 (B7). No secrets; every job runs in mock mode.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  APP_AI_MODE: mock # never call the live API from CI; no secret is configured
+
+jobs:
+  backend:
+    name: Backend (Maven, JDK 25)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - name: Build and test
+        run: ./mvnw -B verify
+      - name: Check formatting
+        run: ./mvnw -B spotless:check
+        continue-on-error: true # D-12: formatting is advisory (SDD §15.4)
+      # The eval harness lands in T-10 (EvalRunner); this step skips itself until then. T-13 owns this job.
+      # --min-score=0 until T-14 records real fixtures, then 1.0 unless TESTING.md justifies a measured value.
+      - name: Eval samples (mock mode)
+        if: hashFiles('backend/src/main/java/com/smartbacklog/eval/EvalRunner.java') != ''
+        run: java -jar target/smart-backlog-assistant-*.jar --eval --out=../out/eval --min-score=0
+      - name: Upload eval report
+        if: hashFiles('backend/src/main/java/com/smartbacklog/eval/EvalRunner.java') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: eval-report
+          path: out/eval/
+
+  frontend:
+    name: Frontend (Node 24)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run lint # oxlint
+      - run: npm run typecheck
+      - run: npm test -- --run
+      - run: npm run build
+
+  docker:
+    name: Docker image
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build image (no push)
+        run: docker build .

@@ -1,0 +1,14 @@
+{
+  "project": "Developer Platform",
+  "exported_at": "2026-12-07",
+  "items": [
+    {"id": "DEVP-21", "title": "Migrate CI runners to ARM instances", "description": "Cut runner cost by moving to ARM.", "type": "task", "priority": "medium", "status": "in_progress", "labels": ["ci", "cost"]},
+    {"id": "DEVP-24", "title": "Deploy dashboard", "description": "Web dashboard listing releases per service and environment.", "type": "story", "priority": "high", "status": "done", "labels": ["deploy"]},
+    {"id": "DEVP-27", "title": "Slack notifications for failed deploys", "description": "Post to the owning team's channel when a deploy fails.", "type": "story", "priority": "medium", "status": "done", "labels": ["deploy", "notifications"]},
+    {"id": "DEVP-31", "title": "Ephemeral preview environments for PRs", "description": "Create an environment per pull request and destroy it on merge or close.", "type": "story", "priority": "low", "status": "todo", "labels": ["environments"]},
+    {"id": "DEVP-33", "title": "Cache Gradle dependencies in CI", "description": "Add a remote build cache to speed up JVM builds.", "type": "task", "priority": "medium", "status": "todo", "labels": ["ci", "performance"]},
+    {"id": "DEVP-35", "title": "Document on-call runbook for deploy failures", "description": "", "type": "task", "priority": "low", "status": "todo", "labels": ["docs"]},
+    {"id": "DEVP-38", "title": "Upgrade Kubernetes clusters to 1.34", "description": "Current version leaves support in February.", "type": "task", "priority": "high", "status": "todo", "labels": ["infra", "tech-debt"]},
+    {"id": "DEVP-40", "title": "Secrets in Vault for all services", "description": "Move remaining env-file secrets into Vault.", "type": "story", "priority": "medium", "status": "in_progress", "labels": ["security"]}
+  ]
+}

@@ -1,0 +1,17 @@
+# Keep the build context small and secret-free.
+.git
+.github
+.claude
+.idea
+.vscode
+**/.DS_Store
+.env
+.env.*
+docs
+scripts
+out
+**/node_modules
+**/dist
+**/target
+backend/src/main/resources/static
+*.log

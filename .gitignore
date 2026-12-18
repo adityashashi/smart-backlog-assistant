@@ -1,0 +1,44 @@
+# ---- Java / Maven ----
+target/
+*.class
+*.jar
+# The wrapper uses distributionType=only-script, so no maven-wrapper.jar is committed.
+# The frontend build is copied here by Docker / local builds; never commit it.
+backend/src/main/resources/static/
+
+# ---- Node ----
+node_modules/
+dist/
+dist-ssr/
+*.tsbuildinfo
+npm-debug.log*
+coverage/
+
+# ---- IDE / OS ----
+.idea/
+*.iml
+*.iws
+*.ipr
+.vscode/
+.classpath
+.project
+.settings/
+.factorypath
+.apt_generated/
+.sts4-cache/
+*.swp
+.DS_Store
+Thumbs.db
+
+# ---- Secrets: never commit a real .env ----
+.env
+.env.*
+!.env.example
+
+# ---- Run output ----
+out/
+*.log
+logs/
+
+# ---- Local agent settings ----
+.claude/settings.local.json

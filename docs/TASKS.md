@@ -1,0 +1,439 @@
+# Smart Backlog Assistant: Task queue
+
+This file takes the scaffold (`backend/`, `frontend/`, `samples/`) to the finished submission. It
+implements `docs/SDD.md` (cited as "SDD §n") and traces to `docs/REQUIREMENTS.md` (FR/NFR ids). The SDD is
+the source of truth for **what** to build; this file is the source of truth for **order and scope**. If a
+task and the SDD disagree, the SDD wins: stop and ask the user before changing either. Decisions in
+`docs/research/00-decisions.md` bind both.
+
+## How to use this file
+
+1. Take the first task whose box is unticked and whose **Depends on** tasks are all ticked. One task per
+   Claude Code session, one commit, subject `T-xx: <summary>`.
+2. Read the **SDD** sections listed first, then the files under **Files**. Adjust a file name only when
+   the SDD forces it, and say so in the commit message.
+3. Write the tests named in the acceptance criteria first; watch them fail, then pass.
+4. When done: tick the task's status box and every criterion, add anything found outside the task's scope
+   under its **Notes** (leave it unfixed), and append a short entry to `docs/AI_LOG.md` (what the session
+   did, what AI got wrong, what you corrected).
+5. Task ids are stable. Never renumber; a merged task keeps the lower id.
+
+### Definition of done (every task)
+
+- Every acceptance criterion is met and, where it says "test", covered by a test that passes.
+- `scripts/mvn.sh -B verify` is green (once T-01 is done; it runs `./mvnw` in Docker when there is no JDK); `cd frontend && npm test -- --run && npm
+  run build` is green when frontend files changed.
+- No API key, document text or model output appears in any log line added by the task (SDD §11.1).
+- Any SDD change the user approved is in the same commit.
+
+### Milestones
+
+- **M1 (after T-07): end to end in mock mode through the CLI.** `java -jar … --input=<sample 1>
+  --backlog=<backlog 1>` writes `result.json`, `stories.md` and `run-log.txt` with no API key. This is the
+  brief's "start simple and get something working first". The live client (T-08) comes right after M1, not
+  before the pipeline, so the first working path needs no key.
+- **M2 (after T-09): REST API in both modes.** `curl` against `/api/analyze` works.
+- **M3 (after T-13): reviewer path.** `docker compose up` serves the UI in mock mode; CI is green.
+- **M4 (after T-16): submission.** Real recordings, measured eval, finished docs.
+
+### Contingency (cut order if time runs out)
+
+Only SHOULD items are ever cut, in this order: (1) experiments E2 and E3 (keep E1, SDD §8.5); (2) the UI's
+"Download Markdown" button (keep the CLI `stories.md`); (3) the CI `docker` job; (4) `FUZZY` quote matching
+(keep exact matching, SDD §9.2); (5) advisory rubric checks. MUST requirements are never cut.
+
+### Estimates
+
+| Task | h | Task | h | Task | h | Task | h |
+|---|---|---|---|---|---|---|---|
+| T-01 | 0.5 | T-05 | 0.5 | T-09 | 0.75 | T-13 | 0.75 |
+| T-02 | 0.75 | T-06 | 0.5 | T-10 | 0.75 | T-14 | 0.5 |
+| T-03 | 0.75 | T-07 | 0.75 | T-11 | 0.5 | T-15 | 0.75 |
+| T-04 | 0.5 | T-08 | 1.0 | T-12 | 1.0 | T-16 | 1.0 |
+
+Total about 11.25 h of focused work.
+
+---
+
+## T-01: Domain model, configuration and problem types
+
+- [ ] Status
+
+**Depends on:** none (scaffold present)
+**SDD:** §3.2, §3.3, §4.1–§4.3, §5.3, §13 · **Req:** FR-04–FR-08, NFR-02
+
+**Files:**
+- `backend/src/main/java/com/smartbacklog/SmartBacklogApplication.java`
+- `backend/src/main/java/com/smartbacklog/model/*.java` (all records and enums of SDD §4.1–§4.3, `AppException`, `ProblemType`)
+- `backend/src/main/java/com/smartbacklog/config/AppProperties.java`
+- `backend/src/main/resources/application.yml`, `application-cli.yml`
+- `backend/src/test/java/com/smartbacklog/model/ModelJsonTest.java`, `config/AppPropertiesTest.java`
+
+**Acceptance criteria:**
+- [ ] Records and enums match SDD §4.2 exactly: names, component order, types, enum constants; each output-schema component has a one-line `@JsonPropertyDescription`.
+- [ ] Test: a hand-written `BacklogResult` JSON (camelCase, uppercase enums) round-trips through Spring's `JsonMapper` without loss.
+- [ ] `ProblemType` lists the 16 slugs of SDD §5.3 with status, title and retryable; test asserts the table.
+- [ ] `AppProperties` binds every property of SDD §13 with the listed defaults; test with `@SpringBootTest(properties=…)` or a binder test asserts defaults and one env-style override (`APP_AI_EFFORT=low`).
+- [ ] Verify that `application.yml` (aligned with SDD §13 during scaffolding) still matches SDD §11.2 and §13: every `app.*` key and default, multipart limits, `server.tomcat.max-swallow-size`, `spring.mvc.problemdetails.enabled`, `spring.threads.virtual.enabled`, `logging.pattern.level`; and `application-cli.yml` matches SDD §5.4. Change them only where `AppProperties` binding forces it.
+- [ ] `main()` selects profile `cli` and no web server when any arg starts with `--input` or `--eval` or is `--spring.profiles.active=cli`, else `web`; the CLI exit code propagates via `SpringApplication.exit`.
+
+**Notes:** Records use `com.fasterxml.jackson.annotation` (shared by Jackson 2 and 3, UNVERIFIED, SDD §17.2); if Spring ignores them, that is fine, the SDK needs them.
+
+---
+
+## T-02: Input processing: documents and backlog
+
+- [ ] Status
+
+**Depends on:** T-01
+**SDD:** §4.1, §4.4, §6 · **Req:** FR-01, FR-02, FR-03, NFR-06
+
+**Files:**
+- `backend/src/main/java/com/smartbacklog/input/{DocumentReader,TextNormalizer,SourceDocument,DocumentFormat,BacklogParser}.java`
+- `backend/src/test/java/com/smartbacklog/input/{DocumentReaderTest,TextNormalizerTest,BacklogParserTest}.java`
+
+**Acceptance criteria:**
+- [ ] `.md`/`.markdown`/`.txt`/`.pdf` accepted per SDD §6.1; test: `.pdf` without `%PDF-` → `unsupported-file-type`; `.txt` starting with `%PDF-` → `unsupported-file-type`; invalid UTF-8 → `unsupported-file-type`; `.docx` → `unsupported-file-type`.
+- [ ] Normalization follows SDD §6.2 exactly; test covers BOM, CRLF, control chars, trailing spaces, 4 blank lines → 2.
+- [ ] PDF: test builds a 2-page text PDF with PDFBox in the test and extracts both pages' text with `pages=2`; a blank-page PDF → `unreadable-pdf`; random bytes with a `%PDF-` header → `unreadable-pdf`.
+- [ ] Blank text and zero-byte files → `empty-document`; text over `max-document-chars` → `input-too-large` whose detail states both numbers; nothing is ever truncated.
+- [ ] `BacklogParser`: test covers bare array, object root, defaults, unknown fields ignored, missing `id`/`title`, duplicate id (detail names it), invalid JSON (detail has line and column, no content), > 200 items → `input-too-large`, oversize bytes → `input-too-large`, absent backlog → `Backlog.EMPTY`.
+- [ ] `canonicalJson` is deterministic: same backlog parsed twice gives byte-identical output (test).
+- [ ] The real sample files parse: test loads `../samples/inputs/*` and `../samples/backlogs/*` (skipped with a clear message if the scaffold has not added them yet).
+
+**Notes:**
+
+---
+
+## T-03: Output validation (grounding, integrity, caps, injection)
+
+- [ ] Status
+
+**Depends on:** T-02
+**SDD:** §9 · **Req:** FR-05, FR-11, FR-12
+
+**Files:**
+- `backend/src/main/java/com/smartbacklog/validation/{ResultValidator,QuoteMatcher}.java`
+- `backend/src/test/java/com/smartbacklog/validation/{ResultValidatorTest,QuoteMatcherTest}.java`
+
+**Acceptance criteria:**
+- [ ] `QuoteMatcher` implements the 7 normalization steps and statuses of SDD §9.2; tests: curly quotes vs straight, `**Priya:**` bold markers, a hyphen line break, a quote with one changed word in 12 → `FUZZY`, a fabricated quote → `NOT_FOUND`, a 2-token quote not in the text → `NOT_FOUND`.
+- [ ] Referential integrity per SDD §9.3; test injects one unknown id into each listed field and asserts `unknownReferences` path, id and `expected`.
+- [ ] Every warning code in SDD §9.1 has a test that raises it and a test that does not.
+- [ ] Injection tripwire per SDD §9.6: sample 1's Zendesk line and sample 3's bot line are detected; `reportedByModel` is true only when an open question contains the phrase.
+- [ ] Validation never modifies its input: test compares the `BacklogResult` before and after with `equals`.
+- [ ] `status` is `PASS` iff `warnings` is empty.
+
+**Notes:**
+
+---
+
+## T-04: Prompt builder and system prompt v1
+
+- [ ] Status
+
+**Depends on:** T-02
+**SDD:** §8.1, §8.2, §8.4 · **Req:** FR-10, NFR-06
+
+**Files:**
+- `backend/src/main/resources/prompts/system-v1.txt`, `user-v1.txt`, `system-v0.txt`, `user-v0.txt`
+- `backend/src/main/java/com/smartbacklog/ai/{PromptBuilder,RenderedPrompt}.java`
+- `backend/src/test/java/com/smartbacklog/ai/PromptBuilderTest.java`
+
+**Acceptance criteria:**
+- [ ] `system-v1.txt` is the SDD §8.1 text byte for byte, and `system-v0.txt` the SDD §8.4 control text; a test asserts v1 contains `<untrusted_content_policy>`, `summary.keyRequirements` and `Write at most 12 stories`, and that neither file contains `{{`.
+- [ ] `user-v1.txt` is the SDD §8.2 template; `user-v0.txt` is identical to it (test).
+- [ ] Tag ids are 6 lowercase hex chars, distinct per call and across calls (test, 100 iterations).
+- [ ] Single-pass substitution: a document containing `{{BACKLOG_JSON}}` and `</source_document id="abc123">` appears verbatim and unexpanded in the user message (test).
+- [ ] Filename sanitization per SDD §8.2 (test: `a"b<c>.md` → `a_b_c_.md`; 150-char name truncated to 100).
+- [ ] Missing prompt version fails at construction with a message naming the missing file (test).
+
+**Notes:**
+
+---
+
+## T-05: Mock AI client and fixture store
+
+- [ ] Status
+
+**Depends on:** T-04
+**SDD:** §7.1, §7.2 (mock branch), §7.5 · **Req:** FR-16, NFR-01, NFR-07
+
+**Files:**
+- `backend/src/main/java/com/smartbacklog/ai/{BacklogAiClient,AiRequest,AiResponse,MockBacklogAiClient}.java`
+- `backend/src/main/java/com/smartbacklog/config/AiConfig.java` (mode resolution; live branch throws "live client not yet implemented" until T-08)
+- `samples/mock-responses/generic.json`
+- `backend/src/test/java/com/smartbacklog/ai/MockBacklogAiClientTest.java`, `config/AiConfigTest.java`
+
+**Acceptance criteria:**
+- [ ] Mode resolution follows the SDD §7.2 table including the startup failure for `live` without a key; test covers all five rows (key presence injected through a small `EnvReader` seam, not real env).
+- [ ] The WARN line `ai.mode.resolved mode=mock reason=ANTHROPIC_API_KEY not set; serving recorded responses` is logged in auto mode without a key (test with an output-capture extension).
+- [ ] `generic.json` is a schema-valid `BacklogResult` fixture with `"key": "generic"` and the overview text from SDD §7.5.
+- [ ] Hit by key returns the fixture's result and `mockFixture` = file name; miss returns `generic.json`; usage is all zeros; `stopReason` = `mock` (tests with temp-dir fixtures).
+- [ ] A malformed fixture file fails construction naming the file (test).
+- [ ] No class in this task imports `com.anthropic.*`.
+
+**Notes:** Until T-14 records real fixtures, every input gets `generic.json`.
+
+---
+
+## T-06: Analysis pipeline, cost estimate and stage logging
+
+- [ ] Status
+
+**Depends on:** T-03, T-05
+**SDD:** §4.3, §7.5 (fixture key), §7.6, §11.1, §11.2 · **Req:** FR-18, NFR-03, NFR-05
+
+**Files:**
+- `backend/src/main/java/com/smartbacklog/pipeline/{AnalysisPipeline,AnalysisInput,CostEstimator}.java`
+- `backend/src/test/java/com/smartbacklog/pipeline/{AnalysisPipelineTest,CostEstimatorTest}.java`
+
+**Acceptance criteria:**
+- [ ] Pipeline runs parse_input → parse_backlog → build_prompt → ai_call → validate and fills every `RunMeta` field of SDD §4.3; `meta.stages` lists the five stages in order with `detail` text matching the log line (test with the mock client).
+- [ ] Fixture key = SHA-256 per SDD §7.5; test: the same text uploaded as `.md`, pasted, and with a different file name yields the same key; a changed backlog changes the key.
+- [ ] `CostEstimator` implements the SDD §7.6 formula with configured prices, 4 decimals HALF_UP; test: 4210 in / 5876 out / 0 write / 2304 read → `0.1348`.
+- [ ] One INFO line per stage plus `analysis.done`, with the fields of SDD §11.1 and the MDC request id; test asserts lines exist and that none contains a known sentence from the test document.
+- [ ] `AppException` from any stage propagates unchanged (test).
+
+**Notes:**
+
+---
+
+## T-07: CLI runner and Markdown export (Milestone M1)
+
+- [ ] Status
+
+**Depends on:** T-06
+**SDD:** §5.4, §10.1, §10.2, §11.1 · **Req:** FR-14, FR-15, FR-19, FR-20
+
+**Files:**
+- `backend/src/main/java/com/smartbacklog/cli/CliRunner.java`
+- `backend/src/main/java/com/smartbacklog/render/MarkdownRenderer.java`
+- `backend/src/main/java/com/smartbacklog/input/{SampleCatalog,SampleInfo}.java`
+- `backend/src/test/java/com/smartbacklog/cli/CliRunnerTest.java`, `render/MarkdownRendererTest.java`, `input/SampleCatalogTest.java`
+- `backend/src/test/resources/render/expected-stories.md` (golden file)
+
+**Acceptance criteria:**
+- [ ] Args and defaults per SDD §5.4; `result.json`, `stories.md`, `run-log.txt` written; `mock-fixture.json` written only in live mode (test with temp dir).
+- [ ] Exit codes 0, 2 (missing `--input`, nonexistent file), 3 (a `.docx` input) verified by test; on failure stderr has `ERROR <slug>: <detail>` and no partial files exist.
+- [ ] `MarkdownRenderer` output for a fixed `AnalysisResponse` equals the golden file; it follows SDD §10.1 (sections, `_None._`, unsupported warning, `(unknown id)`, `|` escaped).
+- [ ] `SampleCatalog` lists the three rubric headers sorted by id and resolves their input/backlog paths under `app.samples-dir`; unknown id → `sample-not-found` (test with the real `samples/rubrics/`).
+- [ ] `app.samples-dir` auto-detection per SDD §13 works from the repo root and from `backend/` (test with temp dirs).
+- [ ] **M1 check (manual, record in Notes):** from the repo root, with no API key, `scripts/run-cli.sh --input=samples/inputs/01-pocketly-sprint-planning.md --backlog=samples/backlogs/01-pocketly.backlog.json --out=out/sample-1` exits 0 and writes the three files.
+
+**Notes:**
+
+---
+
+## T-08: Live Claude client
+
+- [ ] Status
+
+**Depends on:** T-07
+**SDD:** §4.2 (UNVERIFIED items), §7.2 (live branch), §7.3, §7.4, §14.1 (AI adapter row), §14.2 · **Req:** FR-09, NFR-02, NFR-08
+
+**Files:**
+- `backend/src/main/java/com/smartbacklog/ai/LiveBacklogAiClient.java`
+- `backend/src/main/java/com/smartbacklog/config/AiConfig.java` (live branch)
+- `backend/src/test/java/com/smartbacklog/ai/{LiveBacklogAiClientTest,SchemaShapeTest}.java`
+- `backend/src/test/resources/claude/{success,refusal,max-tokens,invalid-schema,error-429,error-500}.json`
+
+**Acceptance criteria:**
+- [ ] Request built exactly per SDD §7.3 on the beta path; WireMock request assertions from SDD §14.1 all pass (model, `max_tokens`, effort, format present, `system[0].cache_control`, no `temperature`/`thinking`, `fallbacks` + `anthropic-beta` when enabled, absent when `fallbacks-enabled=false`).
+- [ ] Success stub with a leading empty `thinking` block parses into `BacklogResult`; usage, model, `fallbackUsed=false`, stop reason mapped.
+- [ ] `refusal` → `analysis-refused`; `max_tokens` → `ai-output-truncated`; invalid schema text → `ai-output-invalid`; 401 → `ai-auth-failed`; 400 → `ai-request-rejected`; 429 with `retry-after: 7` → `ai-rate-limited` with `retryAfterSeconds=7`; 500 → `ai-unavailable`; a WireMock fixed delay beyond a 1 s test timeout → `ai-timeout` (tests, `maxRetries(0)`).
+- [ ] No log line contains the model JSON from the invalid-schema stub (test).
+- [ ] `SchemaShapeTest` asserts the generated schema's property order and enum lists (SDD §4.2); if a fallback from SDD §4.2 or §7.3 was needed, it is applied and recorded in Notes and SDD §17.2.
+- [ ] `AiConfig` builds the client only in live mode; `LiveBacklogAiClient` closes it on shutdown.
+
+**Notes:** No live call in this task; T-14 makes the first one.
+
+---
+
+## T-09: REST API, ProblemDetail errors, request ids
+
+- [ ] Status
+
+**Depends on:** T-07
+**SDD:** §5.1, §5.2, §5.3, §11.2 · **Req:** FR-01, FR-15, FR-19, FR-21, NFR-02, NFR-03
+
+**Files:**
+- `backend/src/main/java/com/smartbacklog/api/{AnalyzeController,ApiExceptionHandler,RequestIdFilter}.java`
+- `backend/src/test/java/com/smartbacklog/api/{AnalyzeControllerTest,RequestIdFilterTest}.java`
+
+**Acceptance criteria:**
+- [ ] All five endpoints of SDD §5.1 with the documented request and response shapes (`@WebMvcTest` + `MockMvcTester`, `@MockitoBean AnalysisPipeline`).
+- [ ] Neither/both of `document` and `text` → 400 `invalid-request`; an upload over 5 MB → 413 `input-too-large` with the URN `type` (tests).
+- [ ] Every `ProblemType` renders `type`, `title`, `status`, `detail`, `instance`, `requestId`, `retryable`; `ai-rate-limited` sets `Retry-After` (parameterized test).
+- [ ] An unexpected `RuntimeException` → 500 `internal-error` with a generic detail and no stack trace in the body (test).
+- [ ] `X-Request-Id` echoed when valid, replaced by a UUID when invalid (`../etc`), and equal to `meta.requestId` / ProblemDetail `requestId` (test).
+- [ ] `/api/export/markdown` returns `text/markdown; charset=UTF-8` with `Content-Disposition: attachment; filename="stories.md"` (test).
+- [ ] Manual (record in Notes): `scripts/mvn.sh spring-boot:run`, then the two `curl` lines of SDD §5.1 return 200 in mock mode.
+
+**Notes:**
+
+---
+
+## T-10: Eval harness (`--eval`)
+
+- [ ] Status
+
+**Depends on:** T-07
+**SDD:** §5.4, §5.5, §14.3 · **Req:** FR-17
+
+**Files:**
+- `backend/src/main/java/com/smartbacklog/eval/{EvalRunner,RubricEvaluator,Rubric,RubricCheck,EvalReport}.java`
+- `backend/src/main/java/com/smartbacklog/cli/CliRunner.java` (dispatch `--eval`, `--min-score`)
+- `backend/src/test/java/com/smartbacklog/eval/{RubricEvaluatorTest,EvalRunnerTest}.java`
+
+**Acceptance criteria:**
+- [ ] All 11 check types of SDD §14.3 implemented with the documented semantics; each has a passing and a failing test, including `story_priority` with `requireMatch: false` and `story_absent` with `andPattern`.
+- [ ] The three files in `samples/rubrics/` load without error; an unknown `type` or missing parameter fails loading with the check id in the message (test).
+- [ ] Score, pass/fail and exit code 5 per SDD §14.3; the stdout table and `eval-report.md` match the documented format; `eval-report.json` includes every check result with `detail` (test with a fake pipeline).
+- [ ] Per-sample `result.json` and `stories.md` written under `<out>/<id>/`.
+- [ ] Manual (record in Notes): `--eval --min-score=0` in mock mode runs all three samples (generic fixture until T-14) and exits 0.
+
+**Notes:**
+
+---
+
+## T-11: Frontend: types, API client, input panel
+
+- [ ] Status
+
+**Depends on:** T-09
+**SDD:** §12.1 (header, input panel, error banner), §12.2, §12.3, §12.4 · **Req:** FR-13, FR-15, FR-21, NFR-08
+
+**Files:**
+- `frontend/src/{types.ts,api.ts,App.tsx,App.css}`
+- `frontend/src/components/{InputPanel,ErrorBanner}.tsx`
+- `frontend/src/App.test.tsx`, `frontend/src/api.test.ts`
+- `frontend/vite.config.ts` (proxy `/api` → `http://localhost:8080`, Vitest jsdom config if the scaffold lacks it)
+
+**Acceptance criteria:**
+- [ ] `types.ts` mirrors SDD §4.2–§4.3 field for field (enums as string unions).
+- [ ] `api.ts` per SDD §12.3; test: a 413 ProblemDetail becomes an `ApiError` with title, detail, requestId; a non-JSON 502 becomes `title: 'HTTP 502'`; `analyze` sends `FormData` without a `Content-Type` header.
+- [ ] Mode badge from `/api/health`; sample list from `/api/samples` (test with stubbed `fetch`).
+- [ ] Analyze is disabled with empty input and while loading; loading shows elapsed seconds (test with fake timers).
+- [ ] ErrorBanner shows title, detail, requestId and the retry hint when `retryable` (test).
+- [ ] `npx oxlint` clean; `npm run build` passes.
+
+**Notes:**
+
+---
+
+## T-12: Frontend: results view and downloads
+
+- [ ] Status
+
+**Depends on:** T-11
+**SDD:** §12.1 (results), §12.4, §10.2 · **Req:** FR-13, FR-19, FR-20
+
+**Files:**
+- `frontend/src/components/{ResultView,StoryCard}.tsx`, `frontend/src/App.css`
+- `frontend/src/__fixtures__/analysis.json`
+- `frontend/src/components/ResultView.test.tsx`
+
+**Acceptance criteria:**
+- [ ] Summary with quote status badges from `validation.quoteChecks`; story cards with every field listed in SDD §12.1; backlog analysis; open questions and assumptions; validation block; meta footer with tokens, latency and cost (test renders the fixture and finds a story title, a `NOT_FOUND` badge, the cost string).
+- [ ] An unsupported story shows the "unsupported" badge; an unknown id is marked (test).
+- [ ] "Download JSON" creates a Blob of `JSON.stringify(response, null, 2)` named `result.json`; "Download Markdown" posts to `/api/export/markdown` and saves `stories.md` (test with stubbed `URL.createObjectURL` and `fetch`).
+- [ ] No `dangerouslySetInnerHTML` anywhere (grep in test or lint rule).
+- [ ] Manual (record in Notes): with backend and `npm run dev` running, picking sample 1 renders results in mock mode.
+
+**Notes:**
+
+---
+
+## T-13: Docker, compose and GitHub Actions CI
+
+- [ ] Status
+
+**Depends on:** T-10, T-12
+**SDD:** §15, §13 · **Req:** NFR-01, NFR-06, NFR-10, NFR-11
+
+**Files:**
+- `Dockerfile`, `docker-compose.yml`, `.dockerignore`, `.env.example`, `.gitignore` (the scaffold already matches SDD §13, §15.1–§15.2 and ignores `.env`, `out/`: verify and adjust)
+- `.github/workflows/ci.yml`
+- `scripts/run-samples.sh` (new, calls the scaffold's `scripts/run-cli.sh`), `scripts/loc.sh` (extend the scaffold's script)
+
+**Acceptance criteria:**
+- [ ] `docker compose up --build` with no key serves the UI at `http://localhost:8080`, `/api/health` says `mock`, and sample 1 analyzes from the UI (manual, record in Notes).
+- [ ] `docker compose run --rm app --input=samples/inputs/01-pocketly-sprint-planning.md --backlog=samples/backlogs/01-pocketly.backlog.json --out=out/sample-1` writes files to `./out/sample-1` on the host (manual).
+- [ ] The container runs as uid 10001; the image contains `/app/samples` (manual: `docker compose run --rm --entrypoint id app`).
+- [ ] `ci.yml` has the three jobs of SDD §15.4, uses no secrets, sets `APP_AI_MODE=mock`, runs eval with `--min-score=0`, uploads `eval-report`; the workflow is green on push.
+- [ ] `scripts/loc.sh` prints the SDD §16 table from `cloc`; `scripts/run-samples.sh` runs the CLI over all three samples.
+- [ ] `.env.example` contains `ANTHROPIC_API_KEY=` (empty) and the `APP_AI_*` variables with defaults; `.env` is git-ignored.
+
+**Notes:** palantir-java-format was verified on JDK 25 during scaffolding (SDD §17.2); `spotless:check` stays `continue-on-error` per SDD §15.4 / D-12. The scaffold's eval and docker steps already exist in `ci.yml`; the eval step skips itself until `EvalRunner.java` exists (T-10).
+
+---
+
+## T-14: Live runs: smoke test, recordings, fixtures
+
+- [ ] Status
+
+**Depends on:** T-08, T-13
+**SDD:** §7.3 (UNVERIFIED items), §7.5 (recording), §14.4, §17.2 · **Req:** FR-09, FR-16, FR-17, NFR-05
+
+**Files:**
+- `samples/expected/sample-{1,2,3}.json`, `sample-{1,2,3}.md`, `eval-report-live.md`
+- `samples/mock-responses/sample-{1,2,3}.json`
+- `.github/workflows/ci.yml` (raise `--min-score`)
+- `docs/TESTING.md` (live results section), `docs/research/00-decisions.md` and `docs/SDD.md` §17.2 (outcomes of unverified items)
+
+**Acceptance criteria:**
+- [ ] One live smoke call (sample 1) succeeds or its failure is diagnosed; the fallback-header question of SDD §7.3 is answered and recorded (if the fallback is needed, the user approves the decision change first).
+- [ ] Each sample runs live through the CLI; `result.json` → `samples/expected/sample-N.json`, `stories.md` → `sample-N.md`, `mock-fixture.json` → `samples/mock-responses/sample-N.json`.
+- [ ] `--eval` in mock mode now hits all three recorded fixtures (`ai.mock.hit` ×3) and reproduces the live scores.
+- [ ] `--eval` live report saved as `samples/expected/eval-report-live.md`; failed checks are recorded honestly in TESTING.md, never edited away in the rubric.
+- [ ] CI `--min-score` raised to `1.0`, or to the measured mock score with the justification written in TESTING.md.
+- [ ] Measured latency, tokens, cache read and cost per sample recorded in TESTING.md; whether caching worked (`cacheReadInputTokens > 0` on a repeat run) noted.
+- [ ] `frontend/src/__fixtures__/analysis.json` replaced by `samples/expected/sample-1.json`; frontend tests still pass.
+
+**Notes:** Requires `ANTHROPIC_API_KEY` in the human's shell; about 6–8 calls, roughly $1 (estimate).
+
+---
+
+## T-15: Prompt experiments and PROMPTS.md
+
+- [ ] Status
+
+**Depends on:** T-14
+**SDD:** §8.3, §8.4, §8.5 · **Req:** FR-10
+
+**Files:**
+- `docs/PROMPTS.md`
+- `backend/src/main/resources/prompts/system-v2.txt`, `user-v2.txt` (only if E3 produces a v2)
+- `samples/expected/`, `samples/mock-responses/` (re-recorded only if the default version changes)
+
+**Acceptance criteria:**
+- [ ] E1 (v0 vs v1), E2 (low vs medium) and E3 (fix-forward or robustness probe) run live as specified in SDD §8.5; each has a PROMPTS.md entry with the command, eval table, cost, and real before/after excerpts.
+- [ ] PROMPTS.md contains the full v1 system prompt, the user template, the technique rationale table (SDD §8.3) and the versioning rules (SDD §8.4).
+- [ ] If a v2 is adopted as default: `app.ai.prompt-version` default updated, samples re-recorded, mock eval green, SDD §8 updated in the same commit with user approval.
+- [ ] Nothing in PROMPTS.md claims a result that was not run; anything not run is labelled "planned".
+
+**Notes:**
+
+---
+
+## T-16: Documentation finalization
+
+- [ ] Status
+
+**Depends on:** T-15
+**SDD:** §1, §3.1, §14.4, §16, §17.3 · **Req:** NFR-04, NFR-05, NFR-09, NFR-11; REQUIREMENTS §6 matrix
+
+**Files:**
+- `README.md`, `docs/TESTING.md`, `docs/REFLECTION.md`, `docs/AI_LOG.md`
+- `docs/screenshot.png` (UI with sample 1 results)
+
+**Acceptance criteria:**
+- [ ] README: problem and use cases (short, linking REQUIREMENTS), approach summary, Mermaid architecture diagram (SDD §3.1), quick start (Docker, mock and live), native run, CLI and `--eval` examples, configuration table (link SDD §13), LOC section with `scripts/loc.sh` output and method, CI badge, screenshot, links to all docs.
+- [ ] TESTING.md: test pyramid summary with counts from the last `./mvnw verify` and `npm test`, the three samples with their "good output" definitions (link rubrics), the live and mock eval tables, the manual verification table of SDD §14.4, negative checks.
+- [ ] REFLECTION.md: what worked, what did not, what to improve (SDD §17.3), with evidence from the runs.
+- [ ] AI_LOG.md: AI use in problem definition, research, design, implementation and review, with the tools, representative prompts, and corrections made.
+- [ ] Every row of REQUIREMENTS §6 points to a file that now exists and contains the evidence (checked row by row; fix gaps or mark them).
+- [ ] A fresh clone, `docker compose up --build`, no key: UI works and the README steps succeed verbatim (manual).
+
+**Notes:**

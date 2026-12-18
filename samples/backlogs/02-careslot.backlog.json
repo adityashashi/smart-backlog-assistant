@@ -1,0 +1,14 @@
+{
+  "project": "CareSlot Booking",
+  "exported_at": "2026-12-09",
+  "items": [
+    {"id": "CSB-201", "title": "Patient account sign-up", "description": "Patients create an account with email and password.", "type": "story", "priority": "high", "status": "done", "labels": ["v1", "accounts"]},
+    {"id": "CSB-203", "title": "Clinician availability calendar", "description": "Clinicians' working hours are stored and exposed as bookable slots.", "type": "story", "priority": "high", "status": "in_progress", "labels": ["calendar"]},
+    {"id": "CSB-207", "title": "SMS appointment reminders", "description": "Send an SMS reminder 24 hours before each appointment.", "type": "story", "priority": "medium", "status": "todo", "labels": ["notifications"]},
+    {"id": "CSB-209", "title": "Take deposit at booking", "description": "Charge a deposit when the patient books online.", "type": "story", "priority": "low", "status": "todo", "labels": ["payments"]},
+    {"id": "CSB-212", "title": "Migrate booking DB to PostgreSQL 16", "description": "Move off the legacy MySQL 5.7 instance.", "type": "task", "priority": "medium", "status": "todo", "labels": ["tech-debt"]},
+    {"id": "CSB-214", "title": "Times shown in wrong timezone for Belfast clinic", "description": "Slots display in server time instead of clinic local time.", "type": "bug", "priority": "high", "status": "todo", "labels": ["calendar"]},
+    {"id": "CSB-216", "title": "No-show rate report", "description": "Admin report of no-shows per clinic per month.", "type": "story", "priority": "medium", "status": "todo", "labels": ["reporting"]},
+    {"id": "CSB-218", "title": "Booking confirmation email", "description": "Email the patient when a booking is made.", "type": "story", "priority": "high", "status": "done", "labels": ["v1", "notifications"]}
+  ]
+}
