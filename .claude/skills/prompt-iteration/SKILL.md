@@ -14,7 +14,7 @@ with measured before/after numbers. Spec: SDD §8.3–§8.5; rules: `.claude/rul
 1. **Motivation.** Name the evidence for the change: a failed rubric check id with its `detail`, a validation
    warning count, or an SDD §8.5 experiment id (E1–E3). Without evidence, stop and ask the user.
 2. **Baseline.** Note the current default `app.ai.prompt-version` and its newest eval row in `docs/TESTING.md`. A
-   prompt change only shows up in **live** runs (mock replays recorded output), so a baseline needs a live run of
+   prompt change only shows up in **live** runs (mock replays canned output), so a baseline needs a live run of
    the current version; reuse the newest live row when nothing else changed since.
 3. **New version.** Copy `backend/src/main/resources/prompts/system-vN.txt` → `system-vN+1.txt` and
    `user-vN.txt` → `user-vN+1.txt` (an unchanged user template is still copied: each version is self-contained).

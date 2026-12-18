@@ -6,7 +6,7 @@ description: Run the rubric eval (--eval) over the three samples, in mock mode b
 # Run eval
 
 The eval scores each sample's result against `samples/rubrics/sample-N.json` (SDD §5.5, §14.3). Mock mode replays
-recorded responses: free, deterministic, and the CI gate. Live mode re-runs Claude: the real measurement, and paid.
+canned responses (hand-written for the samples until T-14 records live ones): free, deterministic, and the CI gate. Live mode re-runs Claude: the real measurement, and paid.
 Needs T-10 (eval harness); before that, report NOT RUN.
 
 ## 1. Pick the mode

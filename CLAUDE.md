@@ -6,7 +6,7 @@ quote, then INVEST user stories with Given/When/Then criteria, MoSCoW priority, 
 duplicates, conflicts, gaps and open questions. One Claude call per run; code then checks the output.
 
 The core promise: **every story is grounded** in a quote from the source, the tool **raises open questions
-instead of inventing requirements**, and it **runs without an API key** (mock mode replays recorded responses).
+instead of inventing requirements**, and it **runs without an API key** (mock mode serves canned responses: hand-written for the three samples until T-14 records live ones).
 
 ## Commands
 
@@ -17,7 +17,7 @@ JDK 25+ works and in Docker otherwise (cached `sba-m2` volume). Run it from any 
   (one class), `scripts/mvn.sh -B -q spotless:apply` (format; CI runs `spotless:check`).
 - Frontend (`cd frontend`): `npm run lint` (oxlint), `npm run typecheck`, `npm test -- --run`, `npm run build`, `npm run dev`.
 - CLI: `APP_AI_MODE=mock scripts/run-cli.sh --input=samples/inputs/01-pocketly-sprint-planning.md --backlog=samples/backlogs/01-pocketly.backlog.json --out=out/sample-1`.
-- Eval: `APP_AI_MODE=mock scripts/run-cli.sh --eval --min-score=0` (use the `run-eval` skill).
+- Eval: `APP_AI_MODE=mock scripts/run-cli.sh --eval` (default `--min-score` 1.0, as in CI; use the `run-eval` skill).
 - Full app: `docker compose up --build`, then http://localhost:8080. LOC count: `scripts/loc.sh`.
 
 `scripts/run-cli.sh` goes through Docker Compose, which forwards `ANTHROPIC_API_KEY` from the shell or `.env`.
@@ -70,7 +70,7 @@ way, follow `.claude/skills/implement-task/SKILL.md` anyway. The loop:
 
 **read task + SDD sections → plan → red test → implement → verify (real output) → reviewers → AI log → tick the box + commit `T-xx: summary`.**
 
-- One task id per session, one commit per task, never push. Findings outside the task go into that task's
+- One task id per session, one commit per task. Plain `git push` is allowed (the user authorised it); force pushes are blocked. Findings outside the task go into that task's
   **Notes** in `docs/TASKS.md`, unfixed.
 - Evidence: a claim that something passes carries the command and its output in your reply.
 - After two failed attempts at the same fix, stop and tell the user what you tried.
@@ -105,7 +105,7 @@ test, hook, reviewer or eval catches an AI mistake. Every entry quotes something
 ## Hooks
 
 - `guard-paths`: blocks `.env*` access (not `.env.example`), `sk-ant-` secrets in writes or commands,
-  `curl | sh` and `git push`.
+  `curl | sh` and force pushes (`git push -f/--force/--force-with-lease`).
 - `post-edit`: runs oxlint on each edited frontend `.ts`/`.tsx` file and feeds errors back. Java is not checked
   per edit (a Docker build per edit is too slow); `stop-verify` covers it.
 - `stop-verify`: before you finish, runs `spotless:apply compile` when Java changed and `npm run typecheck` when

@@ -57,7 +57,7 @@ decision-maker: the tool drafts the increment and shows its evidence, and code c
 | FR-13 | A React web page lets the user upload/paste/pick a sample, add a backlog, run the analysis, and see the summary, story cards, backlog analysis, open questions, validation warnings and run metadata. | MUST | Evaluation: "Can the solution be run and tested by reviewers?"; D-03 | §12 |
 | FR-14 | A CLI runs the same pipeline: `--input`, `--backlog`, `--out`; writes `result.json`, `stories.md`, `run-log.txt`; documented exit codes. | MUST | Evaluation: "Can the solution be run and tested by reviewers?"; D-04, D-19 | §5.4 |
 | FR-15 | The three built-in samples can be run from the UI (`GET /api/samples`, `POST /api/samples/{id}/analyze`) and from the CLI. | MUST | Step 3: "Create 2-3 sample inputs that represent realistic scenarios" | §5.1, §5.5 |
-| FR-16 | Without `ANTHROPIC_API_KEY` the app runs in mock mode: recorded responses matched by SHA-256 of the normalized input, else a generic schema-valid fixture; every response says `"mode": "mock"`; a WARN line says so at startup. | MUST | Evaluation: "Can the solution be run and tested by reviewers?"; D-07, D-20 | §7.5 |
+| FR-16 | Without `ANTHROPIC_API_KEY` the app runs in mock mode: canned responses (hand-written until T-14 records live ones) matched by SHA-256 of the normalized input, else a generic schema-valid fixture; every response says `"mode": "mock"`; a WARN line says so at startup. | MUST | Evaluation: "Can the solution be run and tested by reviewers?"; D-07, D-20 | §7.5 |
 | FR-17 | `--eval` runs all samples and scores each against its rubric JSON (deterministic checks), printing a table and writing `eval-report.md`/`.json`; exit 5 below `--min-score`. | SHOULD | B3; Step 3: "Define what 'good output' looks like for each sample" | §5.5, §14.3 |
 | FR-18 | Every result reports token usage (input, output, cache write, cache read), model latency, total latency and estimated cost from configured prices. | SHOULD | B4 | §4.3, §7.6 |
 | FR-19 | The result can be exported as Markdown (`stories.md`) from the CLI and the UI. | SHOULD | B5; Brief Output: "Well-formatted user stories" | §10.1 |
@@ -90,28 +90,31 @@ to Claude. All of these are listed as future work in `docs/REFLECTION.md`.
 
 ## 6. Brief-compliance matrix
 
-Every bullet of `docs/BRIEF.md`. "Evidence" is the file that will show the requirement is met.
+Every bullet of `docs/BRIEF.md`. "Evidence" is the file that shows the requirement is met. Checked row by row on
+2026-12-19 (T-16): every path listed exists, except those marked **pending T-14**. Those need live runs with an
+API key. `samples/mock-responses/sample-*.json` are hand-written fixtures (T-17): they show the output
+shape and the validation/eval mechanics, not model quality.
 
 ### 6.1 Objective and Output
 
 | Brief bullet | Covered by | Evidence |
 |---|---|---|
-| Candidate goal: working AI-powered solution for a common engineering challenge | FR-01–FR-09, NFR-01 | `README.md` (quick start, screenshot), `samples/expected/` |
-| Processing meeting notes or requirement documents (text or PDF) | FR-01, FR-02 | `backend/.../input/DocumentReader.java`, `DocumentReaderTest.java`, samples 1–3 |
-| Analyzing existing backlog items (JSON file or simple integration) | FR-03, FR-08, FR-12 | `backend/.../input/BacklogParser.java`, `samples/backlogs/`, `backlogAnalysis` in `samples/expected/*.json` |
-| Generating structured outputs like user stories or task lists | FR-04, FR-09, FR-20 | `backend/.../model/BacklogResult.java`, `samples/expected/*.json` |
-| Output: well-formatted user stories with clear descriptions | FR-04, FR-19 | `samples/expected/sample-N.md`, UI story cards (`StoryCard.tsx`) |
-| Output: basic acceptance criteria | FR-05 | `acceptanceCriteria` in `samples/expected/*.json` |
-| Output: suggested priority or categorization | FR-06 | `priority`, `priorityRationale`, `category` in `samples/expected/*.json` |
-| Output: summary of key requirements identified | FR-07, FR-11 | `summary.keyRequirements` + `validation.quoteChecks` in `samples/expected/*.json` |
+| Candidate goal: working AI-powered solution for a common engineering challenge | FR-01–FR-09, NFR-01 | `README.md` (quick start), `docs/TESTING.md` (system check, mock eval); `samples/expected/` pending T-14; no screenshot (no browser available) |
+| Processing meeting notes or requirement documents (text or PDF) | FR-01, FR-02 | `backend/src/main/java/com/smartbacklog/input/DocumentReader.java`, `DocumentReaderTest.java`, `samples/inputs/` (md, pdf, txt) |
+| Analyzing existing backlog items (JSON file or simple integration) | FR-03, FR-08, FR-12 | `backend/src/main/java/com/smartbacklog/input/BacklogParser.java`, `BacklogParserTest.java`, `samples/backlogs/`, `backlogAnalysis` in `samples/mock-responses/sample-*.json` (hand-written); live `samples/expected/*.json` pending T-14 |
+| Generating structured outputs like user stories or task lists | FR-04, FR-09, FR-20 | `backend/src/main/java/com/smartbacklog/model/BacklogResult.java`, `SchemaShapeTest.java`, `result.json` written by the CLI (T-13 system check); live `samples/expected/*.json` pending T-14 |
+| Output: well-formatted user stories with clear descriptions | FR-04, FR-19 | `MarkdownRenderer.java` + golden file `backend/src/test/resources/render/expected-stories.md`, `frontend/src/components/StoryCard.tsx`; live `samples/expected/sample-N.md` pending T-14 |
+| Output: basic acceptance criteria | FR-05 | `acceptanceCriteria` in `BacklogResult`/`Story`, `AC_COUNT` and `EMPTY_AC_FIELD` in `ResultValidatorTest.java`; live examples pending T-14 |
+| Output: suggested priority or categorization | FR-06 | `priority`, `priorityRationale`, `category` in `model/Story.java`; `story_priority` / `must_share_max` rubric checks; live examples pending T-14 |
+| Output: summary of key requirements identified | FR-07, FR-11 | `summary.keyRequirements` (schema order asserted by `SchemaShapeTest.java`), `validation/QuoteMatcher.java`, `ResultValidatorTest.java`; live examples pending T-14 |
 
 ### 6.2 Constraints
 
 | Brief bullet | Covered by | Evidence |
 |---|---|---|
-| Use at least one AI API or framework | FR-09 | `backend/.../ai/LiveBacklogAiClient.java`, `LiveBacklogAiClientTest.java`, live `meta` in `samples/expected/*.json` |
-| Include basic error handling | NFR-02, FR-02, FR-03 | `backend/.../api/ApiExceptionHandler.java`, `model/ProblemType.java`, `AnalyzeControllerTest.java`, SDD §5.3 |
-| Demonstrate practical prompt engineering | FR-10, FR-11, FR-17 | `backend/src/main/resources/prompts/`, `docs/PROMPTS.md`, eval reports |
+| Use at least one AI API or framework | FR-09 | `backend/src/main/java/com/smartbacklog/ai/LiveBacklogAiClient.java`, `LiveBacklogAiClientTest.java` (WireMock); live `meta` in `samples/expected/*.json` pending T-14 |
+| Include basic error handling | NFR-02, FR-02, FR-03 | `backend/src/main/java/com/smartbacklog/api/ApiExceptionHandler.java`, `model/ProblemType.java`, `AnalyzeControllerTest.java`, `ApiExceptionHandlerTest.java`, `CliRunnerTest.java`, SDD §5.3 |
+| Demonstrate practical prompt engineering | FR-10, FR-11, FR-17 | `backend/src/main/resources/prompts/`, `docs/PROMPTS.md`, `PromptBuilderTest.java`; mock eval in `docs/TESTING.md`; live eval and experiments E1–E3 pending T-14/T-15 |
 | Show how AI was used in your development process | Doc deliverable | `docs/AI_LOG.md` (research, spec, implementation, review sessions), `docs/research/` |
 
 ### 6.3 Required steps
@@ -128,13 +131,13 @@ Every bullet of `docs/BRIEF.md`. "Evidence" is the file that will show the requi
 | 2 | Include any AI assistance used in design phase | Doc deliverable | `docs/AI_LOG.md` "Design" |
 | 3 | Create 2-3 sample inputs that represent realistic scenarios | FR-15 | `samples/inputs/`, `samples/backlogs/` |
 | 3 | Define what "good output" looks like for each sample | FR-17 | `samples/rubrics/sample-{1,2,3}.json`, `docs/TESTING.md` |
-| 3 | Manually verify your solution produces reasonable results | SDD §14.4 | `docs/TESTING.md` "Manual verification" table, `samples/expected/` |
-| 4 | Working code that demonstrates core functionality | FR-01–FR-16 | `backend/`, `frontend/`, CI run |
+| 3 | Manually verify your solution produces reasonable results | SDD §14.4 | `docs/TESTING.md` "End-to-end system check" (done, mock); manual review of live output and `samples/expected/` pending T-14 |
+| 4 | Working code that demonstrates core functionality | FR-01–FR-16 | `backend/`, `frontend/`, `.github/workflows/ci.yml` (green), `docs/TESTING.md` |
 | 4 | Clear README with setup instructions | NFR-01, NFR-11 | `README.md` (Docker, native, mock vs live, CLI, eval) |
 | 4 | At least one AI integration | FR-09 | `LiveBacklogAiClient.java` |
-| 4 | Basic logging or output that shows the process | NFR-03 | log lines (SDD §11.1), `run-log.txt`, `meta.stages`, UI meta footer |
+| 4 | Basic logging or output that shows the process | NFR-03 | log lines (SDD §11.1; `AnalysisPipelineTest.java`), `run-log.txt` (`CliRunnerTest.java`), `meta.stages`, UI meta footer (`ResultView.tsx`) |
 | 4 | Comments explaining key decisions | NFR-09 | source comments; `docs/research/00-decisions.md` |
-| 5 | Brief summary of your approach | Doc deliverable | `README.md` "Approach" |
+| 5 | Brief summary of your approach | Doc deliverable | `README.md` (summary and "Approach" paragraph) |
 | 5 | Examples of prompts used and why | FR-10 | `docs/PROMPTS.md` (full prompts, rationale table, iteration log) |
 | 5 | Description of how you tested the solution | NFR-07, FR-17 | `docs/TESTING.md` |
 | 5 | Reflection on what worked well and what you'd improve | Doc deliverable | `docs/REFLECTION.md` |
@@ -143,10 +146,10 @@ Every bullet of `docs/BRIEF.md`. "Evidence" is the file that will show the requi
 
 | Criterion | Covered by | Evidence |
 |---|---|---|
-| Does the solution work and solve the stated problem? | FR-01–FR-21 | `samples/expected/`, eval reports, `docs/TESTING.md`, UI screenshot in README |
+| Does the solution work and solve the stated problem? | FR-01–FR-21 | `docs/TESTING.md` (tests, mock eval, system check); `samples/expected/` and live eval pending T-14; no UI screenshot (no browser available) |
 | Is the code readable and reasonably well-structured? | NFR-09, NFR-04 | SDD §3.3 package map, `scripts/loc.sh` output in README, tests |
 | Are AI capabilities used effectively? | FR-09, FR-08, FR-18 | Structured outputs, stop-reason handling, cache and cost in `meta`, `docs/PROMPTS.md` |
-| Is there evidence of thoughtful prompt engineering? | FR-10, FR-11, FR-17 | `docs/PROMPTS.md` (rationale, v0 vs v1 ablation, iterations), injection and ambiguity traps in samples |
+| Is there evidence of thoughtful prompt engineering? | FR-10, FR-11, FR-17 | `docs/PROMPTS.md` (rationale, versioning; v0 vs v1 ablation and iterations pending T-15), injection and ambiguity traps in `samples/` |
 | Can the solution be run and tested by reviewers? | NFR-01, FR-16, NFR-07, NFR-10 | `docker compose up`, mock mode, `--eval`, CI badge, `.env.example` |
 
 ### 6.5 Scope guidance and tips
@@ -156,9 +159,9 @@ Every bullet of `docs/BRIEF.md`. "Evidence" is the file that will show the requi
 | Focus on demonstrating understanding, not production-ready systems | Out of scope §5, D-09 | `docs/REFLECTION.md` |
 | A well-executed simple solution beats an incomplete complex one | One call, no persistence (D-09, D-13) | SDD §1.3 |
 | Aim for 200-500 lines of code | NFR-04 | `README.md` LOC section |
-| Completable in 8-12 hours of focused work | TASKS.md estimates | `docs/TASKS.md`, `docs/AI_LOG.md` timings |
+| Completable in 8-12 hours of focused work | TASKS.md estimates | `docs/TASKS.md` (estimates), `docs/IMPLEMENTATION_PLAN.md` (execution summary) |
 | Start simple and get something working first | TASKS.md milestone M1 (mock CLI end to end at T-07) | `docs/TASKS.md` |
 | Document your AI usage throughout (prompts, tools, iterations) | Doc deliverable | `docs/AI_LOG.md`, `docs/PROMPTS.md` |
 | Test with realistic examples | FR-15 | `samples/` |
 | Ask for clarification if requirements are unclear | Spec concerns process | `docs/research/00-decisions.md` (user-approved decisions), `docs/AI_LOG.md` |
-| Show your problem-solving process, not just the final result | Doc deliverables | `docs/research/`, `docs/PROMPTS.md` iteration log, `docs/AI_LOG.md` |
+| Show your problem-solving process, not just the final result | Doc deliverables | `docs/research/`, `docs/IMPLEMENTATION_PLAN.md` (revision log), `docs/AI_LOG.md` ("Mistakes caught"), `docs/PROMPTS.md` iteration log (live rows pending T-14/T-15) |

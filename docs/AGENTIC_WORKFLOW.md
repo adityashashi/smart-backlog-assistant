@@ -17,8 +17,8 @@ down.** Instructions (CLAUDE.md, rules) explain the promise; tests, hooks and re
 | Path rules | `.claude/rules/ai-and-prompts.md`, `backend-java.md`, `frontend.md` | The concrete "how" of the invariants, right where mistakes happen (the Claude request shape, prompt immutability, annotate-not-mutate validation) | When a matching file is read or edited |
 | Skills | `.claude/skills/*/SKILL.md` | Procedures with explicit completion criteria: the task loop, verification, eval, prompt iteration, AI logging | On demand |
 | Agents | `.claude/agents/*.md` | Independent, read-only review of each diff, plus a red-test writer | Launched per task |
-| Hooks | `.claude/hooks/*.sh` via `.claude/settings.json` | Deterministic guards: secrets, pushes, lint, compile/typecheck before finishing | Every tool call / stop |
-| Permissions | `.claude/settings.json` | Routine build and git commands run unprompted; paid live runs and destructive commands ask; `git push` and `.env` are denied | Always |
+| Hooks | `.claude/hooks/*.sh` via `.claude/settings.json` | Deterministic guards: secrets, force pushes, lint, compile/typecheck before finishing | Every tool call / stop |
+| Permissions | `.claude/settings.json` | Routine build and git commands run unprompted; anything else gets Claude Code's default prompt; `.env` files and `curl … \| sh` are denied | Always |
 | CI | `.github/workflows/ci.yml` | Build, tests, mock eval and Docker build on every push, independent of Claude Code | On push |
 
 The spec chain the layers point at: `docs/BRIEF.md` → `docs/research/` → `docs/research/00-decisions.md` (binding)
@@ -50,7 +50,7 @@ flowchart TD
   review --> high{"Open HIGH?"}
   high -- yes --> green
   high -- no --> record["8 log-ai-usage → docs/AI_LOG.md; tick boxes in TASKS.md"]
-  record --> commit(["9 Commit 'T-xx: summary' (never push), /clear"])
+  record --> commit(["9 Commit 'T-xx: summary', push (never force), /clear"])
 ```
 
 Hooks run throughout: `guard-paths` before every tool call, `post-edit` after every edit, `stop-verify` whenever
@@ -62,8 +62,10 @@ the agent tries to finish.
   a check that did not run is reported as NOT RUN, never as passing.
 - **Stop-and-ask.** When the SDD is silent or wrong, the agent quotes it, offers options and waits. The user's
   decision lands in the SDD in the same commit as the code, so spec and code never drift apart.
-- **One commit per task**, subject `T-xx: summary`, with Claude Code's default co-author trailer left on: the git
-  history itself shows which commits were AI-assisted.
+- **One commit per task**, subject `T-xx: summary`. Commit attribution is set to empty in `.claude/settings.json`
+  (the user's choice, `26e04c8`), so commits carry no tool trailer; AI involvement is documented in
+  [AI_LOG.md](AI_LOG.md) instead. In the parallel phase, the orchestrator merged worker branches by cherry-pick
+  and pushed after each merge ([IMPLEMENTATION_PLAN](IMPLEMENTATION_PLAN.md#execution-summary)).
 
 ## Reviewers: which runs when
 
@@ -97,7 +99,7 @@ change, when corrected).
 | Event | Script | Behaviour | Exit codes |
 |---|---|---|---|
 | SessionStart | `session-start.sh` | Prints the next unticked task with its dependencies, and the git status | always 0 |
-| PreToolUse (Read, Edit, MultiEdit, Write, NotebookEdit, Bash) | `guard-paths.sh` | Blocks `.env`/`.env.*` by path or command token (`.env.example` allowed), `sk-ant-…` keys in writes or commands, `curl`/`wget` piped to a shell, and `git push` | 2 = blocked, reason to Claude |
+| PreToolUse (Read, Edit, MultiEdit, Write, NotebookEdit, Bash) | `guard-paths.sh` | Blocks `.env`/`.env.*` by path or command token (`.env.example` allowed), `sk-ant-…` keys in writes or commands, `curl`/`wget` piped to a shell, and force pushes (`-f`, `--force`, `--force-with-lease`); plain pushes pass (the user authorised them, `1f7d332`) | 2 = blocked, reason to Claude |
 | PostToolUse (Edit, MultiEdit, Write) | `post-edit.sh` | oxlint on each edited frontend `.ts`/`.tsx`; errors go back to Claude. Java is skipped on purpose: a Docker Maven run per edit is too slow, so the stop hook covers it once | 2 = lint errors |
 | Stop | `stop-verify.sh` | Java changed → `scripts/mvn.sh -B -q spotless:apply compile`; frontend changed → `npm run typecheck`. A fingerprint cache skips turns that changed nothing; `stop_hook_active` prevents loops | 2 = errors, keep working; 1 = tooling problem shown to the user |
 
@@ -105,7 +107,7 @@ Self-test (`exit=2` = blocked, `exit=0` = allowed). Run `.env` cases from a JSON
 guard also inspects the test command itself and blocks any line naming `.env`.
 
 ```bash
-echo '{"tool_name":"Bash","tool_input":{"command":"git push origin main"}}' | .claude/hooks/guard-paths.sh; echo "exit=$?"     # exit=2
+echo '{"tool_name":"Bash","tool_input":{"command":"git push --force origin main"}}' | .claude/hooks/guard-paths.sh; echo "exit=$?"  # exit=2
 echo '{"tool_name":"Bash","tool_input":{"command":"git commit -m \"push fix\""}}' | .claude/hooks/guard-paths.sh; echo "exit=$?" # exit=0
 echo '{"tool_name":"Read","tool_input":{"file_path":".env.example"}}' | .claude/hooks/guard-paths.sh; echo "exit=$?"           # exit=0
 echo '{"stop_hook_active":true}' | .claude/hooks/stop-verify.sh; echo "exit=$?"                                                 # exit=0
@@ -113,10 +115,12 @@ echo '{"stop_hook_active":true}' | .claude/hooks/stop-verify.sh; echo "exit=$?" 
 
 ## Permissions
 
-- **allow:** `scripts/mvn.sh`, `scripts/loc.sh`, `scripts/run-cli.sh`, `npm run`/`npm test`, `npx oxlint`,
-  `docker compose`, read-only git, `git add`, `git commit`.
-- **ask:** `APP_AI_MODE=live …` (a paid call), `git reset --hard`, `git clean`, `rm -rf`, `npm install`, `npx`.
-- **deny:** `git push`; Read/Edit/Write of `.env`, `.env.local` and similar; `curl|wget … | sh|bash`.
+- **allow:** `scripts/mvn.sh`, `scripts/loc.sh`, `scripts/run-cli.sh`, `scripts/run-samples.sh`,
+  `APP_AI_MODE=mock scripts/*`, `npm run`/`npm test`, `npx oxlint`, `docker compose`, read-only git, `git add`,
+  `git commit`.
+- **ask:** no explicit rules (dropped in `26e04c8`). Anything not allowed, including a paid `APP_AI_MODE=live` run
+  and `git push`, gets Claude Code's default permission prompt. Force pushes are blocked by the guard hook.
+- **deny:** Read/Edit/Write of `.env`, `.env.local` and similar; `curl|wget … | sh|bash`.
 - Denies name `.env` variants explicitly because deny beats allow: a `.env.*` deny would also hide
   `.env.example`. The guard hook covers every other `.env.*` name and catches rewrites such as `cat ./.env`
   that a prefix rule misses. Personal overrides go in `.claude/settings.local.json` (git-ignored).

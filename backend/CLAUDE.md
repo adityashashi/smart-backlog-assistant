@@ -38,10 +38,12 @@ Class names and files come from SDD §3.2 and the task's **Files** list. A new c
   mappers separate; never hand Spring's mapper to the SDK.
 - `@MockitoBean` / `@MockitoSpyBean` (`org.springframework.test.context.bean.override.mockito`); `@MockBean` is gone.
 - `@WebMvcTest` lives in `org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest`; use `MockMvcTester`.
-- Errors: `spring.mvc.problemdetails.enabled=true` and one `@RestControllerAdvice extends
-  ResponseEntityExceptionHandler` rendering RFC 9457 `ProblemDetail` with `requestId` and `retryable` (SDD §5.3).
+- Errors: one `@RestControllerAdvice extends ResponseEntityExceptionHandler` renders RFC 9457 `ProblemDetail`
+  with `requestId` and `retryable` (SDD §5.3). `spring.mvc.problemdetails.enabled` is not set: the advice
+  already covers Spring MVC's own errors, and Boot's handler would back off anyway.
 - Config is a `@ConfigurationProperties("app")` record tree, `@Validated`; code reads `AppProperties`, never
-  `System.getenv` (the one exception: `AiConfig` checks `ANTHROPIC_API_KEY` presence, behind an `EnvReader` seam).
+  `System.getenv`. The one exception: `AiConfig` takes `@Value("${ANTHROPIC_API_KEY:}")` and keeps only whether it
+  is present; the SDK reads the key itself through `fromEnv()`.
 
 ## Anthropic SDK
 

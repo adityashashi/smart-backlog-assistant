@@ -8,7 +8,7 @@ paths:
 Conventions live in `frontend/CLAUDE.md`; these are the checks to run on every edit under `frontend/src`.
 
 - **Spec shapes.** Screens and behaviour: SDD §12.1. State: the `AppState` fields of SDD §12.2, as `useState`
-  hooks in `App.tsx`. Files: SDD §12.4. Types: `types.ts` mirrors SDD §4.2–§4.3 field for field.
+  hooks in `App.tsx`. Files: SDD §12.4. Types: `types.ts` types only the SDD §4.2–§4.3 fields the UI reads (the JSON carries more); add a field when a component starts reading it.
 - **Model output is untrusted text.** Render it as React children; `dangerouslySetInnerHTML` stays out of the
   codebase (T-12 tests for it). Links or HTML in model strings show as plain text.
 - **Errors.** Every failed call surfaces as `ErrorBanner` with the ProblemDetail `title`, `detail`, `requestId`

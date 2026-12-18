@@ -71,7 +71,7 @@ types: the classes those tasks implement exist as stubs whose methods throw `Uns
 - `backend/src/main/java/com/smartbacklog/model/*.java` (all records and enums of SDD §4.1–§4.3, `MockFixture`, `AppException`, `ProblemType`)
 - `backend/src/main/java/com/smartbacklog/config/AppProperties.java` (with `app.samples-dir` auto-detection)
 - `backend/src/main/java/com/smartbacklog/input/{SourceDocument,DocumentFormat}.java`; `BacklogParser.java` (`canonicalJson` real, `parse` stub)
-- `backend/src/main/java/com/smartbacklog/ai/{BacklogAiClient,AiRequest,AiResponse,RenderedPrompt}.java`
+- `backend/src/main/java/com/smartbacklog/ai/{BacklogAiClient,AiRequest,AiResponse,RenderedPrompt}.java` (`RenderedPrompt` was removed in review, `5e0dcbd`: `PromptBuilder.build` returns `AiRequest`)
 - `backend/src/main/java/com/smartbacklog/pipeline/AnalysisInput.java`
 - Stubs: `input/{DocumentReader,TextNormalizer,SampleCatalog,SampleInfo}`, `ai/PromptBuilder`, `validation/{ResultValidator,QuoteMatcher}`, `render/MarkdownRenderer`, `pipeline/AnalysisPipeline`
 - `backend/src/main/resources/application.yml`, `application-cli.yml`
@@ -82,7 +82,7 @@ types: the classes those tasks implement exist as stubs whose methods throw `Uns
 - [x] Test: a hand-written `BacklogResult` JSON (camelCase, uppercase enums) round-trips through Spring's `JsonMapper` without loss.
 - [x] `ProblemType` lists the 16 slugs of SDD §5.3 with status, title and retryable; test asserts the table.
 - [x] `AppProperties` binds every property of SDD §13 with the listed defaults; test with `@SpringBootTest(properties=…)` or a binder test asserts defaults and one env-style override (`APP_AI_EFFORT=low`).
-- [x] Verify that `application.yml` (aligned with SDD §13 during scaffolding) still matches SDD §11.2 and §13: every `app.*` key and default, multipart limits, `server.tomcat.max-swallow-size`, `spring.mvc.problemdetails.enabled`, `spring.threads.virtual.enabled`, `logging.pattern.level`; and `application-cli.yml` matches SDD §5.4. Change them only where `AppProperties` binding forces it.
+- [x] Verify that `application.yml` (aligned with SDD §13 during scaffolding) still matches SDD §11.2 and §13: every `app.*` key and default, multipart limits, `server.tomcat.max-swallow-size`, `spring.mvc.problemdetails.enabled` (removed in review, `60f8bad`: the advice covers MVC errors), `spring.threads.virtual.enabled`, `logging.pattern.level`; and `application-cli.yml` matches SDD §5.4. Change them only where `AppProperties` binding forces it.
 - [x] `main()` selects profile `cli` and no web server when any arg starts with `--input` or `--eval` or is `--spring.profiles.active=cli`, else `web`; the CLI exit code propagates via `SpringApplication.exit`.
 - [x] `BacklogParser.canonicalJson` is deterministic: equal backlogs give byte-identical output with `\n` line ends (test; moved from T-02).
 - [x] `app.samples-dir` auto-detection per SDD §13 works from the repo root and from `backend/`, and fails startup naming `APP_SAMPLES_DIR` when neither has `rubrics/` (test with temp dirs; moved from T-07).
@@ -182,8 +182,8 @@ types: the classes those tasks implement exist as stubs whose methods throw `Uns
 - `backend/src/test/java/com/smartbacklog/ai/MockBacklogAiClientTest.java`, `config/AiConfigTest.java`
 
 **Acceptance criteria:**
-- [x] Mode resolution follows the SDD §7.2 table including the startup failure for `live` without a key; test covers all five rows (key presence injected through a small `EnvReader` seam, not real env).
-- [x] The WARN line `ai.mode.resolved mode=mock reason=ANTHROPIC_API_KEY not set; serving recorded responses` is logged in auto mode without a key (test with an output-capture extension).
+- [x] Mode resolution follows the SDD §7.2 table including the startup failure for `live` without a key; test covers all five rows (key presence injected through a small `EnvReader` seam, not real env; in review, `5e0dcbd`, the seam became a `@Value("${ANTHROPIC_API_KEY:}")` constructor argument).
+- [x] The WARN line `ai.mode.resolved mode=mock reason=ANTHROPIC_API_KEY not set; serving canned responses` ("recorded" until `5e0dcbd`) is logged in auto mode without a key (test with an output-capture extension).
 - [x] `generic.json` is a schema-valid `BacklogResult` fixture with `"key": "generic"` and the overview text from SDD §7.5.
 - [x] Hit by key returns the fixture's result and `mockFixture` = file name; miss returns `generic.json`; usage is all zeros; `stopReason` = `mock` (tests with temp-dir fixtures).
 - [x] A malformed fixture file fails construction naming the file (test).
@@ -371,7 +371,7 @@ types: the classes those tasks implement exist as stubs whose methods throw `Uns
 - [x] `docker compose up --build` with no key serves the UI at `http://localhost:8080`, `/api/health` says `mock`, and sample 1 analyzes from the UI (manual, record in Notes).
 - [x] `docker compose run --rm app --input=samples/inputs/01-pocketly-sprint-planning.md --backlog=samples/backlogs/01-pocketly.backlog.json --out=out/sample-1` writes files to `./out/sample-1` on the host (manual).
 - [x] The container runs as uid 10001; the image contains `/app/samples` (manual: `docker compose run --rm --entrypoint id app`).
-- [x] `ci.yml` has the three jobs of SDD §15.4, uses no secrets, sets `APP_AI_MODE=mock`, runs eval with `--min-score=0`, uploads `eval-report`; the workflow is green on push.
+- [x] `ci.yml` has the three jobs of SDD §15.4, uses no secrets, sets `APP_AI_MODE=mock`, runs eval with `--min-score=0` (raised to the default 1.0 in `c375bcf`), uploads `eval-report`; the workflow is green on push.
 - [x] `scripts/loc.sh` prints the SDD §16 table from `cloc`; `scripts/run-samples.sh` runs the CLI over all three samples.
 - [x] `.env.example` contains `ANTHROPIC_API_KEY=` (empty) and the `APP_AI_*` variables with defaults; `.env` is git-ignored.
 
@@ -436,7 +436,7 @@ T-13 system check, 2026-12-19, macOS + Docker 29.3.1, no API key in the shell (`
 
 **Acceptance criteria:**
 - [ ] E1 (v0 vs v1), E2 (low vs medium) and E3 (fix-forward or robustness probe) run live as specified in SDD §8.5; each has a PROMPTS.md entry with the command, eval table, cost, and real before/after excerpts.
-- [ ] PROMPTS.md contains the full v1 system prompt, the user template, the technique rationale table (SDD §8.3) and the versioning rules (SDD §8.4).
+- [x] PROMPTS.md contains the full v1 system prompt, the user template, the technique rationale table (SDD §8.3) and the versioning rules (SDD §8.4). (Done in the T-16 keyless pass; the copies were diffed against the files and match byte for byte.)
 - [ ] If a v2 is adopted as default: `app.ai.prompt-version` default updated, samples re-recorded, mock eval green, SDD §8 updated in the same commit with user approval.
 - [ ] Nothing in PROMPTS.md claims a result that was not run; anything not run is labelled "planned".
 
@@ -499,6 +499,6 @@ schema-valid fixtures. They prove pipeline, validation and scoring mechanics, **
 - [x] Each fixture is a `model.MockFixture` with `"recordedModel": "hand-written"`, the sample id, and a `result` written from the sample's document; its key is the real `AnalysisPipeline.fixtureKey` of the sample's normalized text and backlog (computed with a throwaway test that is not committed; sample 2's key depends on PDF extraction).
 - [x] Mock `--eval` hits all three fixtures (`ai.mock.hit` ×3) and reports scores; quotes are verbatim, so validation shows them `VERIFIED`.
 - [x] The UI mode badge and the README say **canned** responses, not "recorded"; TESTING.md states the mock eval proves mechanics, not model quality.
-- [x] CI keeps `--min-score=0` until T-14.
+- [x] CI keeps `--min-score=0` until T-14. (Superseded in review, `c375bcf`: these fixtures score 1.00, so CI now runs at 1.0 and fails on any regression.)
 
 **Notes:** T-14 overwrites these files with real recordings.

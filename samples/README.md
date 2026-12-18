@@ -26,7 +26,7 @@ What they prove: the pipeline, the validation and the eval scoring work end to e
 
 ## Running a sample
 
-Once the CLI is implemented (T-07), from the repo root:
+From the repo root:
 
 ```bash
 scripts/run-cli.sh --input=samples/inputs/01-pocketly-sprint-planning.md --backlog=samples/backlogs/01-pocketly.backlog.json --out=out/01

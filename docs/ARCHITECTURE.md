@@ -1,7 +1,8 @@
 # Architecture
 
-> Status: design complete (SDD §3), implementation pending T-01 … T-13. This page describes the designed
-> system. The scaffold so far has only the application class and one `package-info.java` per package.
+> Status: implemented (T-01 … T-13, T-17), reviewed and green in CI. Live runs against the real API are
+> pending T-14 (no API key yet), so the mock fixtures are hand-written and the live cost/latency figures
+> below are estimates.
 
 The Smart Backlog Assistant is one stateless Spring Boot application (D-02, D-09). A request enters
 through either the React UI or the CLI (D-03, D-04), runs through one pipeline and comes back as
@@ -64,7 +65,7 @@ Responsibilities in brief. The full table is in SDD §3.2, and each section cite
 | `DocumentReader`, `TextNormalizer`, `BacklogParser`, `SampleCatalog` | `input` | Type detection, PDF extraction, normalization, limits, backlog parsing, sample list | §6 |
 | `BacklogAiClient`, `PromptBuilder` | `ai` | The model seam; versioned prompt files; single-pass templating | §7.1, §8 |
 | `LiveBacklogAiClient` | `ai` | The only runtime AI call: one structured-output Messages request, stop-reason and exception mapping | §7.3, §7.4 |
-| `MockBacklogAiClient` | `ai` | Replays recorded fixtures by SHA-256 key, otherwise returns a generic fixture | §7.5 |
+| `MockBacklogAiClient` | `ai` | Replays canned fixtures by SHA-256 key, otherwise returns a generic fixture | §7.5 |
 | `ResultValidator`, `QuoteMatcher` | `validation` | Quote grounding, id integrity, caps, injection tripwire. Pure functions that annotate and never mutate | §9 |
 | `MarkdownRenderer` | `render` | `AnalysisResponse` → `stories.md` | §10.1 |
 | `EvalRunner`, `RubricEvaluator` | `eval` | Scores each sample against its rubric JSON | §14.3 |
@@ -127,9 +128,8 @@ milestone so that the first working path needs no key.
 
 ## Deployment view
 
-> Status: pending T-13. The scaffold `Dockerfile` and compose file already match SDD §15.1–§15.2:
-> `samples/` is baked into `/app/samples`, `/app/out` exists and compose mounts `./out` there. The
-> analysis API, UI and CLI inside the container arrive with T-07 … T-12; T-13 verifies the whole path.
+Verified in T-13 with no key: `samples/` is baked into `/app/samples`, compose mounts `./out` at `/app/out`,
+the container runs as uid 10001, and the UI, API and CLI all work inside it ([TESTING](TESTING.md#end-to-end-system-check)).
 
 ```mermaid
 flowchart LR
@@ -148,8 +148,7 @@ flowchart LR
   packages the jar with the SPA under `classpath:/static`, and `eclipse-temurin:25-jre` runs it as a
   non-root user.
 - The same image serves the web app and the CLI because the arguments pass through `ENTRYPOINT`.
-- No compose healthcheck: the JRE image ships without `curl` or `wget`. Check `/api/health` (or
-  `/actuator/health` on the scaffold) by hand.
+- No compose healthcheck: the JRE image ships without `curl` or `wget`. Check `/api/health` by hand.
 - The key is read from the environment (`.env` through compose). It is never logged, returned or
   written to a file.
 
@@ -160,7 +159,7 @@ Resolved once at startup by `AiConfig` (D-20, SDD §7.2):
 | `APP_AI_MODE` | `ANTHROPIC_API_KEY` | Mode | Log |
 |---|---|---|---|
 | `auto` (default) | set | live | INFO `ai.mode.resolved mode=live … reason=api-key-present` |
-| `auto` | unset | mock | WARN `ai.mode.resolved mode=mock reason=ANTHROPIC_API_KEY not set; serving recorded responses` |
+| `auto` | unset | mock | WARN `ai.mode.resolved mode=mock reason=ANTHROPIC_API_KEY not set; serving canned responses` |
 | `live` | unset | startup fails | `APP_AI_MODE=live requires ANTHROPIC_API_KEY` |
 | `live` | set | live | INFO |
 | `mock` | any | mock | INFO `reason=configured` |
@@ -168,11 +167,12 @@ Resolved once at startup by `AiConfig` (D-20, SDD §7.2):
 | | Live | Mock |
 |---|---|---|
 | Client | `LiveBacklogAiClient` (SDK built only here) | `MockBacklogAiClient` (no SDK client built) |
-| Output | Fresh model output | Recorded output for a known sample, otherwise `generic.json` |
+| Output | Fresh model output | Canned output for a known sample (hand-written until T-14), otherwise `generic.json` |
 | Match | — | SHA-256 of the normalized document text + canonical backlog JSON, so upload, paste, UI sample and CLI all hit the same fixture |
-| `meta` | Real tokens, cost, `stopReason`, served model, `fallbackUsed` | Zero tokens, cost 0, `stopReason: "mock"`, `mockFixture` file name |
+| `meta` | Real tokens, cost, `stopReason`, served model, `fallbackUsed`, `fixtureKey` | Zero tokens, cost 0, `stopReason: "mock"`, `mockFixture` file name, `fixtureKey` |
 | Validation and eval | Same code | Same code. The generic fixture's quotes deliberately fail grounding, which shows the check working |
 | Cost and latency | About $0.15 and 20–60 s per run (estimates, to be measured in T-14) | Free, under 1 s |
 
-Recording: in live mode the CLI also writes `mock-fixture.json`. T-14 copies these files into
-`samples/mock-responses/`, which makes mock mode a faithful replay of real runs.
+Recording: in live mode the CLI also writes `mock-fixture.json`, keyed by `meta.fixtureKey`. T-14 will copy
+these files into `samples/mock-responses/`, replacing the hand-written T-17 fixtures, so that mock mode
+becomes a replay of real runs.

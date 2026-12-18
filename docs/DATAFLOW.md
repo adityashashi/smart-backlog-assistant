@@ -1,7 +1,8 @@
 # Data flow
 
-> Status: design complete (SDD §5, §6, §7, §9, §11), implementation pending T-02 … T-10. Log lines and
-> status codes below are the specified contract; none has been observed in a run yet.
+> Status: implemented and tested (T-02 … T-10, plus the review fixes). The mock-mode log lines and status
+> codes below have been observed in test runs and in the T-13 container check. The live `ai.call.*` lines
+> are covered by WireMock tests and wait on T-14 for a real call.
 
 Every entry point builds the same `AnalysisInput(documentName, documentBytes, pastedText, backlogName,
 backlogBytes)` (SDD §5.2), so upload, paste, a sample picked in the UI and the CLI all run identical code
@@ -30,7 +31,7 @@ sequenceDiagram
   P->>IN: parse_backlog: lenient parse, id checks, canonical JSON
   IN-->>P: Backlog or 400 invalid-backlog, 413
   P->>PB: build_prompt with random tag ids
-  PB-->>P: system prompt, user message, fixture key
+  PB-->>P: AiRequest with system prompt, user message, fixture key
   P->>AI: ai_call AiRequest
   alt live mode
     AI->>C: one Messages call, structured output bound to BacklogResult
@@ -61,12 +62,12 @@ sequenceDiagram
   S->>S: local JDK 25 if present, else docker compose run
   S->>J: args plus --spring.profiles.active=cli
   J->>R: ApplicationRunner, no web server
-  R->>R: validate args, missing input or path gives exit 2
+  R->>R: validate args, missing input, unknown option or bad path gives exit 2
   R->>P: run AnalysisInput built from the files
   P-->>R: AnalysisResponse or AppException
   alt success
-    R->>FS: result.json, stories.md, run-log.txt, mock-fixture.json in live mode
-    R-->>Dev: stage lines and final summary line, exit 0
+    R->>FS: result.json, stories.md, run-log.txt, mock-fixture.json in live mode keyed by meta.fixtureKey
+    R-->>Dev: stage lines and final summary line, exit 0, or exit 1 if writing the output fails
   else failure
     R-->>Dev: ERROR slug: detail on stderr, no partial files, exit 1, 3 or 4
   end
@@ -103,17 +104,18 @@ exit 3, any 5xx AI failure is exit 4, `internal-error` is exit 1.
 
 | # | Stage | Input | Output | Component | Failure modes (HTTP · exit) | Log line (INFO unless noted) |
 |---|---|---|---|---|---|---|
-| 0 | Intake | Multipart parts, sample id, or CLI args | `AnalysisInput` | `AnalyzeController`, `CliRunner` | Neither or both of document/text: 400 `invalid-request` · missing `--input` or unreadable path: exit 2. Unknown sample: 404 `sample-not-found`. Multipart over limit: 413 `input-too-large`. Blank pasted text: 422 `empty-document` | `request.received endpoint= source= docName= docBytes= backlogBytes=` |
-| 1 | `parse_input` | Document bytes or pasted text | `SourceDocument` (normalized text, format, pages, SHA-256) | `DocumentReader`, `TextNormalizer` | Bad extension, magic mismatch, invalid UTF-8 or NUL: 415 `unsupported-file-type` · 3. Empty: 422 `empty-document` · 3. Encrypted, corrupt or scanned PDF: 422 `unreadable-pdf` · 3. Over 5 MB or 150,000 chars: 413 `input-too-large` · 3 (never truncated) | `input.parsed format= pages= chars= sha= ms=` |
+| 0 | Intake | Multipart parts, sample id, or CLI args | `AnalysisInput` | `AnalyzeController`, `CliRunner` | Neither or both of document/text: 400 `invalid-request` · missing `--input`, an unknown option or a nonexistent path: exit 2. Unknown sample: 404 `sample-not-found`. Multipart over limit: 413 `input-too-large`. Blank pasted text: 422 `empty-document` | `request.received endpoint= source= docName= docBytes= backlogBytes=` |
+| 1 | `parse_input` | Document bytes or pasted text | `SourceDocument` (normalized text, format, pages, SHA-256) | `DocumentReader`, `TextNormalizer` | Bad extension, magic mismatch, invalid UTF-8 or NUL: 415 `unsupported-file-type` · 3. Empty: 422 `empty-document` · 3. Corrupt or scanned PDF: 422 `unreadable-pdf` · 3; an encrypted PDF gets the same slug with a detail saying it is password-protected. Over 5 MB, 150,000 chars or 500 PDF pages (checked before extraction; PDFBox scratch memory capped at 64 MB): 413 `input-too-large` · 3 (never truncated) | `input.parsed format= pages= chars= sha= ms=` |
 | 2 | `parse_backlog` | Backlog bytes or none | `Backlog` + canonical JSON | `BacklogParser` | Not JSON (line/column given), wrong root, missing `id`/`title`, duplicate id: 400 `invalid-backlog` · 3. Over 1 MB or 200 items: 413 · 3 | `backlog.parsed items= ms=` (or `items=0 source=none`) |
 | 3 | `build_prompt` | `SourceDocument`, `Backlog` | System prompt, user message, tag ids, fixture key | `PromptBuilder`, `AnalysisPipeline` | Missing prompt file fails startup. Unknown placeholder (a bug): 500 `internal-error` · 1 | `prompt.built promptVersion= systemChars= userChars= ms=` |
-| 4 | `ai_call` | `AiRequest` | `AiResponse` (result, usage, model, stop reason, fallback flag) | `LiveBacklogAiClient` or `MockBacklogAiClient` | Refusal: 422 `analysis-refused` · 3. Too large for the API: 413 · 3. `max_tokens`: 502 `ai-output-truncated` · 4. Unparseable or missing text: 502 `ai-output-invalid` · 4. 401/403: 502 `ai-auth-failed` · 4. 400/404/422: 502 `ai-request-rejected` · 4. 429 after retries: 503 `ai-rate-limited` (+`Retry-After`) · 4. 5xx/IO: 503 `ai-unavailable` · 4. Timeout: 504 `ai-timeout` · 4 | `ai.call.start …`, `ai.call.done messageId= servedBy= stop= fallbackUsed= in= out= cacheWrite= cacheRead= ms=`; mock: `ai.mock.hit fixture= key=` or WARN `ai.mock.miss`; ERROR `ai.call.failed type= exception= status= anthropicRequestId= ms=` |
+| 4 | `ai_call` | `AiRequest` | `AiResponse` (result, usage, model, stop reason, fallback flag) | `LiveBacklogAiClient` or `MockBacklogAiClient` | Only SDK exceptions are mapped; any other exception is our bug and becomes 500 `internal-error` · 1. Refusal: 422 `analysis-refused` · 3. Too large for the API: 413 · 3. `max_tokens`: 502 `ai-output-truncated` · 4. Unparseable or missing text: 502 `ai-output-invalid` · 4. 401/403: 502 `ai-auth-failed` · 4. 400/404/422: 502 `ai-request-rejected` · 4. 429 after retries: 503 `ai-rate-limited` (+`Retry-After`) · 4. 5xx/IO: 503 `ai-unavailable` · 4. Timeout: 504 `ai-timeout` · 4 | `ai.call.start …`, `ai.call.done messageId= servedBy= stop= fallbackUsed= in= out= cacheWrite= cacheRead= ms=`; mock: `ai.mock.hit fixture= key=` or WARN `ai.mock.miss`; ERROR `ai.call.failed type= exception= status= anthropicRequestId= ms=` |
 | 5 | `validate` | `BacklogResult`, `SourceDocument`, `Backlog` | `ValidationReport` (status, quote checks, unknown refs, injection, warnings) | `ResultValidator`, `QuoteMatcher` | None. Findings are warnings and status `WARN`; exit stays 0 | `validation.done status= requirements= verified= fuzzy= notFound= unsupportedStories= unknownRefs= warnings= injectionSuspected= injectionReported= ms=` |
-| 6 | Respond / write | All of the above | `AnalysisResponse` as JSON 200, or CLI files | `AnalysisPipeline`, controller, `CliRunner`, `MarkdownRenderer` | Anything unmapped: 500 `internal-error` (generic detail, no stack trace) · 1 | `analysis.done stories= duplicates= conflicts= gaps= openQuestions= costUsd= totalMs=`; CLI `cli.done out= files= exit=`; WARN `request.rejected type= status=` / ERROR `request.failed` |
+| 6 | Respond / write | All of the above | `AnalysisResponse` as JSON 200, or CLI files | `AnalysisPipeline`, controller, `CliRunner`, `MarkdownRenderer` | Anything unmapped: 500 `internal-error` (generic detail, no stack trace) · 1. CLI output write failure (after a successful analysis): exit 1 | `analysis.done stories= duplicates= conflicts= gaps= openQuestions= costUsd= totalMs=`; CLI `cli.done out= files= exit=`; WARN `request.rejected type= status=` / ERROR `request.failed` |
 | 7 | Eval scoring | `AnalysisResponse` per sample, rubric | Score, check results, reports | `EvalRunner`, `RubricEvaluator` | Unknown check type or missing parameter: exit 1. Sample below `--min-score`: exit 5 | `eval.sample id= mode= required= advisory= score= result=`, `eval.done samples= passed= minScore= exit=` |
 
-`meta.stages[]` repeats the stage lines (without `ms`) so the UI footer and `run-log.txt` show the same
-trace. Validation warning codes: `NO_REQUIREMENTS`, `QUOTE_NOT_FOUND`, `UNSUPPORTED_STORY`,
+`meta.stages[]` repeats the stage lines (without `ms`) so the UI footer shows the same trace, and
+`meta.fixtureKey` carries the §7.5 key. `run-log.txt` holds the run's own INFO/WARN log lines, then the
+summary line. Validation warning codes: `NO_REQUIREMENTS`, `QUOTE_NOT_FOUND`, `UNSUPPORTED_STORY`,
 `UNKNOWN_REFERENCE`, `DUPLICATE_ID`, `TOO_MANY_STORIES`, `AC_COUNT`, `EMPTY_AC_FIELD`,
 `PRIORITY_INFLATION`, `INJECTION_NOT_REPORTED` (SDD §9.1).
 
@@ -130,5 +132,5 @@ treated as untrusted too.
 | Placeholder-like text in either | Any | Single-pass templating over the template only, with `Matcher.quoteReplacement`, so `{{BACKLOG_JSON}}` inside a document is never expanded (SDD §8.2) |
 | Filenames | Upload, CLI | Every character outside `[A-Za-z0-9._ -]` becomes `_`, max 100 chars; used for display only, never as a path |
 | `X-Request-Id` header | HTTP | Accepted only if it matches `[A-Za-z0-9._-]{1,64}`, otherwise replaced with a UUID |
-| Model output | Claude API | Schema-bound by structured outputs; stop reason checked before parsing; quotes, ids and counts verified in code; findings are annotated, never silently fixed; React escapes every string (no `dangerouslySetInnerHTML`); Markdown export escapes table pipes. Parse-error messages, which contain the model JSON, are never logged |
-| API key | Environment only | Its presence is checked; the SDK reads it itself. Never logged, returned or written to a file; `.env` is git-ignored |
+| Model output | Claude API | Schema-bound by structured outputs; stop reason checked before parsing; quotes, ids and counts verified in code; findings are annotated, never silently fixed; React escapes every string (no `dangerouslySetInnerHTML`); the Markdown export escapes table pipes, `<`, `>` and entity-starting `&`, and breaks `javascript:`, `vbscript:` and `data:` links. Parse-error messages, which contain the model JSON, are never logged |
+| API key | Environment only | Only its presence is kept (`AiConfig`, `@Value`); the SDK reads it itself. Never logged, returned or written to a file; `.env` is git-ignored |

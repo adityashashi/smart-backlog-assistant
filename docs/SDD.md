@@ -26,8 +26,8 @@ assumptions. Code then checks the model's output (quotes exist in the source, id
 reports the findings next to the result. One Claude call per run (D-13).
 
 Two front doors run the same pipeline (D-04): a React page (D-03) served by Spring Boot (D-02, D-18) and a
-CLI (D-19). With no `ANTHROPIC_API_KEY` the app runs in mock mode (D-07, D-20), replaying responses
-recorded from real runs.
+CLI (D-19). With no `ANTHROPIC_API_KEY` the app runs in mock mode (D-07, D-20), replaying canned responses
+(hand-written for the three samples by T-17; T-14 replaces them with responses recorded from live runs).
 
 ### §1.2 Goals
 
@@ -1288,7 +1288,7 @@ Dev: `vite.config.ts` proxies `/api` to `http://localhost:8080` (D-18).
 ### §12.1 Screens (one page)
 
 1. **Header**: app name, mode badge from `GET /api/health` ("Live: claude-opus-5-5" or "Mock mode:
-   recorded responses, no API key needed").
+   canned responses, no API key needed").
 2. **Input panel**: three tabs, `Upload` (file input, accept `.md,.markdown,.txt,.pdf`), `Paste` (textarea
    with a live character count against 150,000), `Sample` (select from `GET /api/samples`, showing title
    and use case). Optional backlog file input (`.json`) on Upload and Paste tabs; the Sample tab uses the
@@ -1472,10 +1472,10 @@ Failed required checks:
 `Failed required checks` appears whenever a required check failed, in passing samples too; a run that is not
 mock ends with `Total estimated cost: $0.4044`.
 
-**Mock mode.** Each sample's input hashes to its recorded fixture (§7.5), so `--eval` in mock mode is
-deterministic and replays the real recorded outputs; it costs nothing and runs in CI. Before T-14 records the
-fixtures, every sample gets `generic.json` and scores low; CI therefore runs with `--min-score=0` until T-14
-raises it (§15.4). **Live mode** re-runs the model and is the real measurement; T-14 and T-15 store those
+**Mock mode.** Each sample's input hashes to its fixture (§7.5), so `--eval` in mock mode is deterministic;
+it costs nothing and runs in CI. Until T-14 records live outputs, the fixtures are hand-written (T-17) and
+score 1.00, so the mock eval proves pipeline, validation and scoring mechanics, not model quality. CI runs it
+at the default `--min-score` 1.0, so any rubric or pipeline regression fails the build (§15.4). **Live mode** re-runs the model and is the real measurement; T-14 and T-15 store those
 reports under `samples/expected/` and in `docs/TESTING.md`.
 
 ### §14.4 Manual verification (brief step 3)
@@ -1569,7 +1569,7 @@ used; `APP_AI_MODE=mock` is set at job level.
 
 | Job | Steps |
 |---|---|
-| `backend` | checkout → setup-java (temurin 25, cache maven) → `./mvnw -B verify` → `./mvnw -B spotless:check` (`continue-on-error: true`, D-12) → `java -jar target/*.jar --eval --out=../out/eval --min-score=<x>` (working dir `backend`; `x` is `0` until T-14, then `1.0` unless TESTING.md justifies a measured lower value) → upload `out/eval/` as artifact `eval-report`. The eval and upload steps carry `if: hashFiles('backend/src/main/java/com/smartbacklog/eval/EvalRunner.java') != ''`, so they skip themselves until T-10 lands the harness |
+| `backend` | checkout → setup-java (temurin 25, cache maven) → `./mvnw -B verify` → `./mvnw -B spotless:check` (`continue-on-error: true`, D-12) → `java -jar target/*.jar --eval --out=../out/eval --min-score=<x>` (working dir `backend`; `x` is the default `1.0`, raised from `0` once the T-17 fixtures scored 1.00 (`c375bcf`); T-14 may lower it only with a measured justification in TESTING.md) → upload `out/eval/` as artifact `eval-report`. The eval and upload steps carry `if: hashFiles('backend/src/main/java/com/smartbacklog/eval/EvalRunner.java') != ''`, so they skip themselves until T-10 lands the harness |
 | `frontend` | checkout → setup-node 24 (cache npm) → `npm ci` → `npm run lint` (oxlint) → `npm run typecheck` → `npm test -- --run` → `npm run build` |
 | `docker` | needs both → `docker build .` (no push) |
 
