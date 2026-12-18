@@ -147,7 +147,7 @@ flowchart LR
 | `ApiExceptionHandler` | `api` | `@RestControllerAdvice extends ResponseEntityExceptionHandler`; maps `AppException` and Spring MVC errors to ProblemDetail (§5.3). |
 | `RequestIdFilter` | `api` | `OncePerRequestFilter`: MDC `requestId`, echoes `X-Request-Id` (§11.2). |
 | `CliRunner` | `cli` | `ApplicationRunner` + `ExitCodeGenerator`, `@Profile("cli")` (§5.4). |
-| `AnalysisPipeline` | `pipeline` | input → backlog → fixture key → prompt → AI → validate → meta. Records stage timings and logs one line per stage. |
+| `AnalysisPipeline` | `pipeline` | `run(AnalysisInput) → AnalysisResponse`: input → backlog → fixture key → prompt → AI → validate → meta. Records stage timings and logs one line per stage. `static fixtureKey(String documentText, Backlog)` (§7.5). |
 | `CostEstimator` | `pipeline` | Token usage × configured prices (§7.6). |
 | `DocumentReader`, `TextNormalizer` | `input` | Type detection, text decode, PDF extraction, normalization, limits (§6). |
 | `BacklogParser` | `input` | Backlog JSON → `Backlog`; canonical JSON for the prompt (§6.4). |
@@ -174,7 +174,7 @@ com.smartbacklog
 ├── input       DocumentReader, TextNormalizer, SourceDocument, DocumentFormat, BacklogParser, SampleCatalog, SampleInfo
 ├── ai          BacklogAiClient, AiRequest, AiResponse, LiveBacklogAiClient, MockBacklogAiClient, PromptBuilder, RenderedPrompt
 ├── model       BacklogResult … (§4.2), Backlog, BacklogItem, AnalysisResponse, RunMeta, TokenUsage, InputInfo,
-│               StageTiming, ValidationReport …(§4.3), AppException, ProblemType
+│               StageTiming, ValidationReport …(§4.3), MockFixture (§7.5), AppException, ProblemType
 ├── validation  ResultValidator, QuoteMatcher
 ├── render      MarkdownRenderer
 ├── eval        EvalRunner, RubricEvaluator, Rubric, RubricCheck, EvalReport
@@ -183,7 +183,8 @@ com.smartbacklog
 
 Allowed dependencies: `api`, `cli` → `pipeline`, `input`, `render`, `model` (`cli` also → `eval`);
 `eval` → `pipeline`, `input`, `render`, `model`; `pipeline` → `input`, `ai`, `validation`, `model`, `config`;
-`ai` → `model`, `config`; `input`, `validation`, `render` → `model`, `config`; `model` → nothing but
+`ai`, `validation` → `model`, `config`, `input` (for `SourceDocument` and `BacklogParser.canonicalJson`, which
+§8.2 and §9 take); `input`, `render` → `model`, `config`; `model` → nothing but
 `com.fasterxml.jackson.annotation`. Only `ai.LiveBacklogAiClient` and `config.AiConfig` import
 `com.anthropic.*`. Resources: `backend/src/main/resources/prompts/system-v0.txt`, `user-v0.txt`,
 `system-v1.txt`, `user-v1.txt`, `application.yml`, `application-cli.yml`.
@@ -443,7 +444,10 @@ curl -s -F 'text=Users want CSV export with a date range.' http://localhost:8080
   "documentName": "01-pocketly-sprint-planning.md", "backlogName": "01-pocketly.backlog.json"}]
 ```
 
-Built from the header fields of each `samples/rubrics/*.json` (§14.3), sorted by id.
+Built from the header fields of each `samples/rubrics/*.json` (§14.3), sorted by id. `SampleCatalog.list() →
+List<SampleInfo>`; `find(String id) → SampleInfo` (unknown id → `sample-not-found`). `SampleInfo(id, title,
+useCase, documentName, backlogName, documentPath, backlogPath)`: the two resolved `Path`s are `@JsonIgnore`d, so
+the JSON above is the first five; the caller reads the files and builds the `AnalysisInput`.
 
 **`POST /api/samples/{id}/analyze`** (no body) → `200` `AnalysisResponse`. Loads the sample's document and
 backlog from `app.samples-dir` and runs the same pipeline. Unknown id → 404 `sample-not-found`.
@@ -478,7 +482,9 @@ The actuator dependency from the scaffold may stay for `/actuator/health`, but t
 `spring.mvc.problemdetails.enabled=true`. `type` is `urn:smart-backlog:problem:<slug>`. Every body has
 `type`, `title`, `status`, `detail`, `instance` (request path) and two extension members: `requestId` and
 `retryable` (boolean). `ProblemType` (package `model`) is the single source of slug, status, title and
-retryable; `AppException(ProblemType type, String detail)` carries it (plus optional `retryAfterSeconds`).
+retryable (`slug()`, `status()`, `title()`, `retryable()`); `AppException(ProblemType type, String detail)` carries
+it. `AppException(type, detail, Integer retryAfterSeconds)` adds the `Retry-After` value (null when unknown);
+`with(key, value)` adds a ProblemDetail extension member (e.g. `refusalCategory`), read back via `properties()`.
 
 | Slug | Status | Title | Retryable | When |
 |---|---|---|---|---|
@@ -559,8 +565,12 @@ from §14.3. In live mode it makes one paid call per sample and prints the total
 
 Anything else, or a mismatch (`.pdf` without the magic, `.txt` that starts with `%PDF-`) → 415
 `unsupported-file-type`. UTF-8 is decoded with a `CharsetDecoder` set to `CodingErrorAction.REPORT`; a
-leading BOM is dropped. `DocumentFormat` serializes to lowercase in `InputInfo.format`
-(`markdown|text|pdf`).
+leading BOM is dropped. `DocumentFormat { MARKDOWN, TEXT, PDF }` serializes to lowercase in `InputInfo.format`
+(`markdown|text|pdf`) via `wire()`.
+
+`DocumentReader.read(String name, byte[] bytes)` (upload, CLI, sample) and `readText(String text)` (pasted) both
+return `SourceDocument(String name, DocumentFormat format, String text, Integer pages)`: `text` is the §6.2
+output, `pages` is null unless PDF. Normalization is the static `TextNormalizer.forModel(String)`.
 
 ### §6.2 Normalization (`TextNormalizer.forModel`)
 
@@ -588,7 +598,9 @@ Any `IOException` from loading → 422 `unreadable-pdf` ("could not be parsed").
 
 ### §6.4 Backlog (`BacklogParser`)
 
-1. No backlog part/arg → `Backlog.EMPTY`.
+`BacklogParser.parse(byte[] jsonOrNull) → Backlog`:
+
+1. No backlog part/arg (`null`) → `Backlog.EMPTY`.
 2. Size > `max-backlog-bytes` → 413. Parse with Spring's `JsonMapper` (Jackson 3) into a tree. Parse error
    → 400 `invalid-backlog`, detail "Backlog is not valid JSON (line 4, column 17)." from the exception
    location; never echo content.
@@ -596,9 +608,10 @@ Any `IOException` from loading → 422 `unreadable-pdf` ("could not be parsed").
 4. Each item: `id` and `title` must be non-blank strings (detail "Backlog item 3 has no 'id'."). Defaults
    from §4.1 for the rest; unknown fields ignored; strings trimmed.
 5. Duplicate `id` → 400 ("Backlog id 'PKT-112' appears twice."). More than `max-backlog-items` → 413.
-6. `canonicalJson(Backlog)`: pretty-printed JSON `{"project": …, "items": [...]}` with fields in §4.1
+6. `static canonicalJson(Backlog)`: pretty-printed JSON `{"project": …, "items": [...]}` with fields in §4.1
    record order. Used in the prompt (§8.2) and in the fixture key (§7.5). JSON escaping makes the
-   untrusted strings unambiguous (03 §3).
+   untrusted strings unambiguous (03 §3). It uses its own fixed mapper (two-space indent, one array element
+   per line, `\n` line ends), not Spring's, so no `spring.jackson.*` setting or OS can change the hashed bytes.
 
 ### §6.5 Security notes for input
 
@@ -762,7 +775,8 @@ never prompt or document text.
 
 **Fixture key.** `fixtureKey = sha256Hex(documentText + "\n\u0000\n" + canonicalBacklogJson)`, where
 `documentText` is the §6.2 output and `canonicalBacklogJson` is `BacklogParser.canonicalJson(backlog)`
-(for no backlog: the canonical JSON of `Backlog.EMPTY`). UTF-8, lowercase hex. The file name, prompt
+(for no backlog: the canonical JSON of `Backlog.EMPTY`). UTF-8, lowercase hex. Computed by
+`AnalysisPipeline.fixtureKey(documentText, backlog)`, which the CLI also calls to write `mock-fixture.json`. The file name, prompt
 version and model are not part of the key, so a sample matches whether uploaded, pasted, picked in the UI or
 run by the CLI, and recorded fixtures survive prompt changes.
 
@@ -779,7 +793,9 @@ run by the CLI, and recorded fixtures survive prompt changes.
 }
 ```
 
-`result` is a `BacklogResult` exactly as recorded. `generic.json` has `"key": "generic"` and a small
+The file maps to `model.MockFixture(key, sample, recordedAt, recordedModel, recordedPromptVersion, result)`
+(in `model`, because the CLI writes it and `cli` may not import `ai`). `result` is a `BacklogResult` exactly as
+recorded. `generic.json` has `"key": "generic"` and a small
 schema-valid result whose overview says: "Mock mode: no recorded response matches this input, so this is a
 generic placeholder result. Set ANTHROPIC_API_KEY to analyse your own document." Its quotes deliberately
 do not come from any real document, so validation will flag them `NOT_FOUND`, which shows the grounding
@@ -1056,6 +1072,9 @@ Status:
 - Else slide a window of the quote's token count over the document tokens; score = best Jaccard of the token
   sets. Score ≥ **0.85** (constant `FUZZY_THRESHOLD`) → `FUZZY`; below → `NOT_FOUND`. Score is rounded to 2
   decimals.
+
+API: `new QuoteMatcher(documentText)` normalizes the document once; `match(quote) → QuoteMatcher.Match(QuoteStatus
+status, double score)`; `static norm(String)` is steps 1–6 (reused by §9.6).
 
 `FUZZY` is informational (PDF line-wrap noise, minor punctuation) and raises no warning. `quotes` counts
 statuses over requirement quotes only; `quoteChecks` lists every checked quote with `ref` (`R3`, `Q2`) and

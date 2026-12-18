@@ -50,34 +50,45 @@ Only SHOULD items are ever cut, in this order: (1) experiments E2 and E3 (keep E
 | T-02 | 0.75 | T-06 | 0.5 | T-10 | 0.75 | T-14 | 0.5 |
 | T-03 | 0.75 | T-07 | 0.75 | T-11 | 0.5 | T-15 | 0.75 |
 | T-04 | 0.5 | T-08 | 1.0 | T-12 | 1.0 | T-16 | 1.0 |
+| | | | | | | T-17 | 0.5 |
 
-Total about 11.25 h of focused work.
+Total about 11.75 h of focused work.
 
 ---
 
 ## T-01: Domain model, configuration and problem types
 
-- [ ] Status
+- [x] Status
 
 **Depends on:** none (scaffold present)
-**SDD:** §3.2, §3.3, §4.1–§4.3, §5.3, §13 · **Req:** FR-04–FR-08, NFR-02
+**SDD:** §3.2, §3.3, §4.1–§4.3, §5.2, §5.3, §6.4, §7.1, §7.5, §13 · **Req:** FR-04–FR-08, NFR-02
+
+T-01 also lands the shared contracts of `docs/IMPLEMENTATION_PLAN.md` §4, so later tasks compile against real
+types: the classes those tasks implement exist as stubs whose methods throw `UnsupportedOperationException("T-xx")`.
 
 **Files:**
 - `backend/src/main/java/com/smartbacklog/SmartBacklogApplication.java`
-- `backend/src/main/java/com/smartbacklog/model/*.java` (all records and enums of SDD §4.1–§4.3, `AppException`, `ProblemType`)
-- `backend/src/main/java/com/smartbacklog/config/AppProperties.java`
+- `backend/src/main/java/com/smartbacklog/model/*.java` (all records and enums of SDD §4.1–§4.3, `MockFixture`, `AppException`, `ProblemType`)
+- `backend/src/main/java/com/smartbacklog/config/AppProperties.java` (with `app.samples-dir` auto-detection)
+- `backend/src/main/java/com/smartbacklog/input/{SourceDocument,DocumentFormat}.java`; `BacklogParser.java` (`canonicalJson` real, `parse` stub)
+- `backend/src/main/java/com/smartbacklog/ai/{BacklogAiClient,AiRequest,AiResponse,RenderedPrompt}.java`
+- `backend/src/main/java/com/smartbacklog/pipeline/AnalysisInput.java`
+- Stubs: `input/{DocumentReader,TextNormalizer,SampleCatalog,SampleInfo}`, `ai/PromptBuilder`, `validation/{ResultValidator,QuoteMatcher}`, `render/MarkdownRenderer`, `pipeline/AnalysisPipeline`
 - `backend/src/main/resources/application.yml`, `application-cli.yml`
-- `backend/src/test/java/com/smartbacklog/model/ModelJsonTest.java`, `config/AppPropertiesTest.java`
+- `backend/src/test/java/com/smartbacklog/{TestData,SmartBacklogApplicationTests}.java`, `model/{ModelJsonTest,ProblemTypeTest}.java`, `config/AppPropertiesTest.java`, `input/BacklogParserTest.java`
 
 **Acceptance criteria:**
-- [ ] Records and enums match SDD §4.2 exactly: names, component order, types, enum constants; each output-schema component has a one-line `@JsonPropertyDescription`.
-- [ ] Test: a hand-written `BacklogResult` JSON (camelCase, uppercase enums) round-trips through Spring's `JsonMapper` without loss.
-- [ ] `ProblemType` lists the 16 slugs of SDD §5.3 with status, title and retryable; test asserts the table.
-- [ ] `AppProperties` binds every property of SDD §13 with the listed defaults; test with `@SpringBootTest(properties=…)` or a binder test asserts defaults and one env-style override (`APP_AI_EFFORT=low`).
-- [ ] Verify that `application.yml` (aligned with SDD §13 during scaffolding) still matches SDD §11.2 and §13: every `app.*` key and default, multipart limits, `server.tomcat.max-swallow-size`, `spring.mvc.problemdetails.enabled`, `spring.threads.virtual.enabled`, `logging.pattern.level`; and `application-cli.yml` matches SDD §5.4. Change them only where `AppProperties` binding forces it.
-- [ ] `main()` selects profile `cli` and no web server when any arg starts with `--input` or `--eval` or is `--spring.profiles.active=cli`, else `web`; the CLI exit code propagates via `SpringApplication.exit`.
+- [x] Records and enums match SDD §4.2 exactly: names, component order, types, enum constants; each output-schema component has a one-line `@JsonPropertyDescription`.
+- [x] Test: a hand-written `BacklogResult` JSON (camelCase, uppercase enums) round-trips through Spring's `JsonMapper` without loss.
+- [x] `ProblemType` lists the 16 slugs of SDD §5.3 with status, title and retryable; test asserts the table.
+- [x] `AppProperties` binds every property of SDD §13 with the listed defaults; test with `@SpringBootTest(properties=…)` or a binder test asserts defaults and one env-style override (`APP_AI_EFFORT=low`).
+- [x] Verify that `application.yml` (aligned with SDD §13 during scaffolding) still matches SDD §11.2 and §13: every `app.*` key and default, multipart limits, `server.tomcat.max-swallow-size`, `spring.mvc.problemdetails.enabled`, `spring.threads.virtual.enabled`, `logging.pattern.level`; and `application-cli.yml` matches SDD §5.4. Change them only where `AppProperties` binding forces it.
+- [x] `main()` selects profile `cli` and no web server when any arg starts with `--input` or `--eval` or is `--spring.profiles.active=cli`, else `web`; the CLI exit code propagates via `SpringApplication.exit`.
+- [x] `BacklogParser.canonicalJson` is deterministic: equal backlogs give byte-identical output with `\n` line ends (test; moved from T-02).
+- [x] `app.samples-dir` auto-detection per SDD §13 works from the repo root and from `backend/`, and fails startup naming `APP_SAMPLES_DIR` when neither has `rubrics/` (test with temp dirs; moved from T-07).
+- [x] `TestData` holds one validation-clean `BacklogResult` with its document text and backlog; every Spring context test pins `app.ai.mode=mock`.
 
-**Notes:** Records use `com.fasterxml.jackson.annotation` (shared by Jackson 2 and 3, UNVERIFIED, SDD §17.2); if Spring ignores them, that is fine, the SDK needs them.
+**Notes:** Records use `com.fasterxml.jackson.annotation` (shared by Jackson 2 and 3, UNVERIFIED, SDD §17.2); if Spring ignores them, that is fine, the SDK needs them. Jackson 3 round-trips the records and uppercase enums with Spring's `JsonMapper` (`ModelJsonTest`). `application.yml` and `application-cli.yml` already matched SDD §5.4, §11.2 and §13; unchanged. Spec gaps fixed in the SDD: `ai` and `validation` must import `input` (`SourceDocument`, `canonicalJson`), so §3.3 now allows it; `MockFixture` lives in `model` because `cli` writes it and may not import `ai`; `AnalysisPipeline.fixtureKey` is public static so the CLI can record fixtures.
 
 ---
 
@@ -86,11 +97,12 @@ Total about 11.25 h of focused work.
 - [ ] Status
 
 **Depends on:** T-01
-**SDD:** §4.1, §4.4, §6 · **Req:** FR-01, FR-02, FR-03, NFR-06
+**SDD:** §4.1, §4.4, §5.1 (samples), §6 · **Req:** FR-01, FR-02, FR-03, NFR-06
 
-**Files:**
-- `backend/src/main/java/com/smartbacklog/input/{DocumentReader,TextNormalizer,SourceDocument,DocumentFormat,BacklogParser}.java`
-- `backend/src/test/java/com/smartbacklog/input/{DocumentReaderTest,TextNormalizerTest,BacklogParserTest}.java`
+**Files:** (stubs and `SourceDocument`, `DocumentFormat`, `BacklogParser.canonicalJson` exist from T-01)
+- `backend/src/main/java/com/smartbacklog/input/{DocumentReader,TextNormalizer,BacklogParser}.java`
+- `backend/src/main/java/com/smartbacklog/input/{SampleCatalog,SampleInfo}.java` (moved from T-07)
+- `backend/src/test/java/com/smartbacklog/input/{DocumentReaderTest,TextNormalizerTest,BacklogParserTest,SampleCatalogTest}.java`
 
 **Acceptance criteria:**
 - [ ] `.md`/`.markdown`/`.txt`/`.pdf` accepted per SDD §6.1; test: `.pdf` without `%PDF-` → `unsupported-file-type`; `.txt` starting with `%PDF-` → `unsupported-file-type`; invalid UTF-8 → `unsupported-file-type`; `.docx` → `unsupported-file-type`.
@@ -98,7 +110,8 @@ Total about 11.25 h of focused work.
 - [ ] PDF: test builds a 2-page text PDF with PDFBox in the test and extracts both pages' text with `pages=2`; a blank-page PDF → `unreadable-pdf`; random bytes with a `%PDF-` header → `unreadable-pdf`.
 - [ ] Blank text and zero-byte files → `empty-document`; text over `max-document-chars` → `input-too-large` whose detail states both numbers; nothing is ever truncated.
 - [ ] `BacklogParser`: test covers bare array, object root, defaults, unknown fields ignored, missing `id`/`title`, duplicate id (detail names it), invalid JSON (detail has line and column, no content), > 200 items → `input-too-large`, oversize bytes → `input-too-large`, absent backlog → `Backlog.EMPTY`.
-- [ ] `canonicalJson` is deterministic: same backlog parsed twice gives byte-identical output (test).
+- [ ] `canonicalJson` of the same backlog parsed twice is byte-identical (extends T-01's determinism test).
+- [ ] `SampleCatalog` lists the three rubric headers sorted by id and resolves their input/backlog paths under `app.samples-dir`; unknown id → `sample-not-found` (test with the real `samples/rubrics/`; moved from T-07).
 - [ ] The real sample files parse: test loads `../samples/inputs/*` and `../samples/backlogs/*` (skipped with a clear message if the scaffold has not added them yet).
 
 **Notes:**
@@ -109,12 +122,14 @@ Total about 11.25 h of focused work.
 
 - [ ] Status
 
-**Depends on:** T-02
-**SDD:** §9 · **Req:** FR-05, FR-11, FR-12
+**Depends on:** T-01 (contracts; `SourceDocument` exists from T-01)
+**SDD:** §9, §10.1 · **Req:** FR-05, FR-11, FR-12, FR-19
 
 **Files:**
 - `backend/src/main/java/com/smartbacklog/validation/{ResultValidator,QuoteMatcher}.java`
-- `backend/src/test/java/com/smartbacklog/validation/{ResultValidatorTest,QuoteMatcherTest}.java`
+- `backend/src/main/java/com/smartbacklog/render/MarkdownRenderer.java` (moved from T-07)
+- `backend/src/test/java/com/smartbacklog/validation/{ResultValidatorTest,QuoteMatcherTest}.java`, `render/MarkdownRendererTest.java`
+- `backend/src/test/resources/render/expected-stories.md` (golden file)
 
 **Acceptance criteria:**
 - [ ] `QuoteMatcher` implements the 7 normalization steps and statuses of SDD §9.2; tests: curly quotes vs straight, `**Priya:**` bold markers, a hyphen line break, a quote with one changed word in 12 → `FUZZY`, a fabricated quote → `NOT_FOUND`, a 2-token quote not in the text → `NOT_FOUND`.
@@ -123,6 +138,7 @@ Total about 11.25 h of focused work.
 - [ ] Injection tripwire per SDD §9.6: sample 1's Zendesk line and sample 3's bot line are detected; `reportedByModel` is true only when an open question contains the phrase.
 - [ ] Validation never modifies its input: test compares the `BacklogResult` before and after with `equals`.
 - [ ] `status` is `PASS` iff `warnings` is empty.
+- [ ] `MarkdownRenderer` output for a fixed `AnalysisResponse` equals the golden file; it follows SDD §10.1 (sections, `_None._`, unsupported warning, `(unknown id)`, `|` escaped) (moved from T-07).
 
 **Notes:**
 
@@ -132,12 +148,12 @@ Total about 11.25 h of focused work.
 
 - [ ] Status
 
-**Depends on:** T-02
+**Depends on:** T-01 (`canonicalJson`, `SourceDocument`, `RenderedPrompt` exist from T-01)
 **SDD:** §8.1, §8.2, §8.4 · **Req:** FR-10, NFR-06
 
 **Files:**
 - `backend/src/main/resources/prompts/system-v1.txt`, `user-v1.txt`, `system-v0.txt`, `user-v0.txt`
-- `backend/src/main/java/com/smartbacklog/ai/{PromptBuilder,RenderedPrompt}.java`
+- `backend/src/main/java/com/smartbacklog/ai/PromptBuilder.java` (`RenderedPrompt` exists from T-01)
 - `backend/src/test/java/com/smartbacklog/ai/PromptBuilderTest.java`
 
 **Acceptance criteria:**
@@ -156,11 +172,11 @@ Total about 11.25 h of focused work.
 
 - [ ] Status
 
-**Depends on:** T-04
+**Depends on:** T-01
 **SDD:** §7.1, §7.2 (mock branch), §7.5 · **Req:** FR-16, NFR-01, NFR-07
 
-**Files:**
-- `backend/src/main/java/com/smartbacklog/ai/{BacklogAiClient,AiRequest,AiResponse,MockBacklogAiClient}.java`
+**Files:** (`BacklogAiClient`, `AiRequest`, `AiResponse`, `model.MockFixture` exist from T-01)
+- `backend/src/main/java/com/smartbacklog/ai/MockBacklogAiClient.java`
 - `backend/src/main/java/com/smartbacklog/config/AiConfig.java` (mode resolution; live branch throws "live client not yet implemented" until T-08)
 - `samples/mock-responses/generic.json`
 - `backend/src/test/java/com/smartbacklog/ai/MockBacklogAiClientTest.java`, `config/AiConfigTest.java`
@@ -181,16 +197,16 @@ Total about 11.25 h of focused work.
 
 - [ ] Status
 
-**Depends on:** T-03, T-05
+**Depends on:** T-02, T-03, T-04, T-05
 **SDD:** §4.3, §7.5 (fixture key), §7.6, §11.1, §11.2 · **Req:** FR-18, NFR-03, NFR-05
 
-**Files:**
-- `backend/src/main/java/com/smartbacklog/pipeline/{AnalysisPipeline,AnalysisInput,CostEstimator}.java`
+**Files:** (`AnalysisInput` and the `AnalysisPipeline` stub exist from T-01)
+- `backend/src/main/java/com/smartbacklog/pipeline/{AnalysisPipeline,CostEstimator}.java`
 - `backend/src/test/java/com/smartbacklog/pipeline/{AnalysisPipelineTest,CostEstimatorTest}.java`
 
 **Acceptance criteria:**
 - [ ] Pipeline runs parse_input → parse_backlog → build_prompt → ai_call → validate and fills every `RunMeta` field of SDD §4.3; `meta.stages` lists the five stages in order with `detail` text matching the log line (test with the mock client).
-- [ ] Fixture key = SHA-256 per SDD §7.5; test: the same text uploaded as `.md`, pasted, and with a different file name yields the same key; a changed backlog changes the key.
+- [ ] Fixture key = SHA-256 per SDD §7.5 in `AnalysisPipeline.fixtureKey`; test: the same text uploaded as `.md`, pasted, and with a different file name yields the same key; a changed backlog changes the key.
 - [ ] `CostEstimator` implements the SDD §7.6 formula with configured prices, 4 decimals HALF_UP; test: 4210 in / 5876 out / 0 write / 2304 read → `0.1348`.
 - [ ] One INFO line per stage plus `analysis.done`, with the fields of SDD §11.1 and the MDC request id; test asserts lines exist and that none contains a known sentence from the test document.
 - [ ] `AppException` from any stage propagates unchanged (test).
@@ -199,26 +215,20 @@ Total about 11.25 h of focused work.
 
 ---
 
-## T-07: CLI runner and Markdown export (Milestone M1)
+## T-07: CLI runner (Milestone M1)
 
 - [ ] Status
 
-**Depends on:** T-06
-**SDD:** §5.4, §10.1, §10.2, §11.1 · **Req:** FR-14, FR-15, FR-19, FR-20
+**Depends on:** T-06 (and T-02, T-03 for `SampleCatalog` and `MarkdownRenderer`)
+**SDD:** §5.4, §10.2, §11.1 · **Req:** FR-14, FR-15, FR-20
 
 **Files:**
 - `backend/src/main/java/com/smartbacklog/cli/CliRunner.java`
-- `backend/src/main/java/com/smartbacklog/render/MarkdownRenderer.java`
-- `backend/src/main/java/com/smartbacklog/input/{SampleCatalog,SampleInfo}.java`
-- `backend/src/test/java/com/smartbacklog/cli/CliRunnerTest.java`, `render/MarkdownRendererTest.java`, `input/SampleCatalogTest.java`
-- `backend/src/test/resources/render/expected-stories.md` (golden file)
+- `backend/src/test/java/com/smartbacklog/cli/CliRunnerTest.java`
 
 **Acceptance criteria:**
-- [ ] Args and defaults per SDD §5.4; `result.json`, `stories.md`, `run-log.txt` written; `mock-fixture.json` written only in live mode (test with temp dir).
+- [ ] Args and defaults per SDD §5.4; `result.json`, `stories.md`, `run-log.txt` written; `mock-fixture.json` (a `model.MockFixture`, key from `AnalysisPipeline.fixtureKey`) written only in live mode (test with temp dir).
 - [ ] Exit codes 0, 2 (missing `--input`, nonexistent file), 3 (a `.docx` input) verified by test; on failure stderr has `ERROR <slug>: <detail>` and no partial files exist.
-- [ ] `MarkdownRenderer` output for a fixed `AnalysisResponse` equals the golden file; it follows SDD §10.1 (sections, `_None._`, unsupported warning, `(unknown id)`, `|` escaped).
-- [ ] `SampleCatalog` lists the three rubric headers sorted by id and resolves their input/backlog paths under `app.samples-dir`; unknown id → `sample-not-found` (test with the real `samples/rubrics/`).
-- [ ] `app.samples-dir` auto-detection per SDD §13 works from the repo root and from `backend/` (test with temp dirs).
 - [ ] **M1 check (manual, record in Notes):** from the repo root, with no API key, `scripts/run-cli.sh --input=samples/inputs/01-pocketly-sprint-planning.md --backlog=samples/backlogs/01-pocketly.backlog.json --out=out/sample-1` exits 0 and writes the three files.
 
 **Notes:**
@@ -229,7 +239,7 @@ Total about 11.25 h of focused work.
 
 - [ ] Status
 
-**Depends on:** T-07
+**Depends on:** T-05 (only for `config/AiConfig.java`; built and tested against WireMock, no live call)
 **SDD:** §4.2 (UNVERIFIED items), §7.2 (live branch), §7.3, §7.4, §14.1 (AI adapter row), §14.2 · **Req:** FR-09, NFR-02, NFR-08
 
 **Files:**
@@ -254,7 +264,7 @@ Total about 11.25 h of focused work.
 
 - [ ] Status
 
-**Depends on:** T-07
+**Depends on:** T-06, T-02 (`SampleCatalog`), T-03 (`MarkdownRenderer`)
 **SDD:** §5.1, §5.2, §5.3, §11.2 · **Req:** FR-01, FR-15, FR-19, FR-21, NFR-02, NFR-03
 
 **Files:**
@@ -301,7 +311,7 @@ Total about 11.25 h of focused work.
 
 - [ ] Status
 
-**Depends on:** T-09
+**Depends on:** none in code: it builds against the SDD §4.2–§4.3 and §5.1 contract (tests stub `fetch`)
 **SDD:** §12.1 (header, input panel, error banner), §12.2, §12.3, §12.4 · **Req:** FR-13, FR-15, FR-21, NFR-08
 
 **Files:**
@@ -349,7 +359,7 @@ Total about 11.25 h of focused work.
 
 - [ ] Status
 
-**Depends on:** T-10, T-12
+**Depends on:** T-09, T-10, T-12
 **SDD:** §15, §13 · **Req:** NFR-01, NFR-06, NFR-10, NFR-11
 
 **Files:**
@@ -437,3 +447,28 @@ Total about 11.25 h of focused work.
 - [ ] A fresh clone, `docker compose up --build`, no key: UI works and the README steps succeed verbatim (manual).
 
 **Notes:**
+
+---
+
+## T-17: Synthetic mock fixtures for the three samples
+
+- [ ] Status
+
+**Depends on:** T-05, T-06
+**SDD:** §7.5, §12.1, §14.3 · **Req:** FR-16, FR-17, NFR-01
+
+No API key exists on the dev machine, so until T-14 records real responses, mock mode replays hand-written,
+schema-valid fixtures. They prove pipeline, validation and scoring mechanics, **not** model quality.
+
+**Files:**
+- `samples/mock-responses/sample-{1,2,3}.json`
+- `README.md`, `docs/TESTING.md`, `samples/README.md`
+- `docs/SDD.md` §7.5 and §12.1 (wording: "canned", not "recorded")
+
+**Acceptance criteria:**
+- [ ] Each fixture is a `model.MockFixture` with `"recordedModel": "hand-written"`, the sample id, and a `result` written from the sample's document; its key is the real `AnalysisPipeline.fixtureKey` of the sample's normalized text and backlog (computed with a throwaway test that is not committed; sample 2's key depends on PDF extraction).
+- [ ] Mock `--eval` hits all three fixtures (`ai.mock.hit` ×3) and reports scores; quotes are verbatim, so validation shows them `VERIFIED`.
+- [ ] The UI mode badge and the README say **canned** responses, not "recorded"; TESTING.md states the mock eval proves mechanics, not model quality.
+- [ ] CI keeps `--min-score=0` until T-14.
+
+**Notes:** T-14 overwrites these files with real recordings.

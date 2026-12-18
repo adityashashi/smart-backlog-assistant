@@ -13,7 +13,7 @@ Base package `com.smartbacklog`. Allowed dependencies, and nothing else:
 - `api`, `cli` → `pipeline`, `input`, `render`, `model` (`cli` also → `eval`)
 - `eval` → `pipeline`, `input`, `render`, `model`
 - `pipeline` → `input`, `ai`, `validation`, `model`, `config`
-- `ai` → `model`, `config`; `input`, `validation`, `render` → `model`, `config`
+- `ai`, `validation` → `model`, `config`, `input` (`SourceDocument`, `BacklogParser.canonicalJson`); `input`, `render` → `model`, `config`
 - `model` → nothing but `com.fasterxml.jackson.annotation`
 - `com.anthropic.*` is imported only in `ai.LiveBacklogAiClient` and `config.AiConfig`.
 
