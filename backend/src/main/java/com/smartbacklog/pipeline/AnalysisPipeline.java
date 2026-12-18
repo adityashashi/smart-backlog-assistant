@@ -2,7 +2,6 @@ package com.smartbacklog.pipeline;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 
-import com.smartbacklog.ai.AiRequest;
 import com.smartbacklog.ai.BacklogAiClient;
 import com.smartbacklog.ai.PromptBuilder;
 import com.smartbacklog.config.AppProperties;
@@ -80,14 +79,13 @@ public class AnalysisPipeline {
         stages.endAndLog(
                 "parse_backlog", "backlog.parsed", "items=" + backlog.items().size() + source);
 
-        var prompt = promptBuilder.build(doc, backlog);
-        var request = new AiRequest(prompt.system(), prompt.user(), fixtureKey(doc.text(), backlog));
+        var request = promptBuilder.build(doc, backlog, fixtureKey(doc.text(), backlog));
         stages.endAndLog(
                 "build_prompt",
                 "prompt.built",
                 "promptVersion=" + props.ai().promptVersion() + " systemChars="
-                        + prompt.system().length() + " userChars="
-                        + prompt.user().length());
+                        + request.systemPrompt().length() + " userChars="
+                        + request.userMessage().length());
 
         var response = ai.analyze(request);
         var usage = response.usage();

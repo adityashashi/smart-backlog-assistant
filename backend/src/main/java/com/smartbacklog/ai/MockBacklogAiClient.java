@@ -16,8 +16,8 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Replays recorded responses by fixture key (SDD §7.5), so the app, CLI, eval and tests run with no API key. An
- * input without a recording gets the {@code generic} fixture, whose quotes validation flags as not found.
+ * Serves canned responses by fixture key (SDD §7.5), so the app, CLI, eval and tests run with no API key. An
+ * input without a canned response gets the {@code generic} fixture, whose quotes validation flags as not found.
  */
 public class MockBacklogAiClient implements BacklogAiClient {
 

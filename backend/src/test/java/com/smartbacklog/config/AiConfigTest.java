@@ -16,9 +16,9 @@ import tools.jackson.databind.json.JsonMapper;
 @ExtendWith(OutputCaptureExtension.class)
 class AiConfigTest {
 
-    private static final AiConfig WITH_KEY = new AiConfig(name -> "sk-test-key");
-    private static final AiConfig WITHOUT_KEY = new AiConfig(name -> null);
-    private static final AiConfig BLANK_KEY = new AiConfig(name -> "  ");
+    private static final AiConfig WITH_KEY = new AiConfig("sk-test-key");
+    private static final AiConfig WITHOUT_KEY = new AiConfig("");
+    private static final AiConfig BLANK_KEY = new AiConfig("  ");
 
     @Test
     void autoWithAKeyResolvesToLive(CapturedOutput output) {
@@ -35,7 +35,7 @@ class AiConfigTest {
         assertThat(output)
                 .contains("WARN")
                 .contains("ai.mode.resolved mode=mock promptVersion=v1 reason=ANTHROPIC_API_KEY not set;"
-                        + " serving recorded responses");
+                        + " serving canned responses");
     }
 
     @Test

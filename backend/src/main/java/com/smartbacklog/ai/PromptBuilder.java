@@ -33,7 +33,7 @@ public class PromptBuilder {
         userTemplate = load("prompts/user-" + version + ".txt");
     }
 
-    public RenderedPrompt build(SourceDocument doc, Backlog backlog) {
+    public AiRequest build(SourceDocument doc, Backlog backlog, String fixtureKey) {
         // Fresh unguessable ids per request: a document cannot forge a closing tag whose id it never saw.
         var docId = tagId();
         var backlogId = tagId();
@@ -56,7 +56,7 @@ public class PromptBuilder {
             }
             return Matcher.quoteReplacement(value);
         });
-        return new RenderedPrompt(system, user, docId, backlogId);
+        return new AiRequest(system, user, fixtureKey);
     }
 
     /** Keeps the name from breaking out of its {@code name="…"} attribute. */

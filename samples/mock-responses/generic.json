@@ -6,7 +6,7 @@
   "recordedPromptVersion": "v1",
   "result": {
     "summary": {
-      "overview": "Mock mode: no recorded response matches this input, so this is a generic placeholder result. Set ANTHROPIC_API_KEY to analyse your own document.",
+      "overview": "Mock mode: no canned response matches this input, so this is a generic placeholder result. Set ANTHROPIC_API_KEY to analyse your own document.",
       "keyRequirements": [
         {
           "id": "R1",
@@ -24,7 +24,7 @@
         "role": "reviewer trying the assistant",
         "goal": "to run the analysis on my own document",
         "benefit": "the stories reflect my source instead of a placeholder",
-        "description": "Mock mode replays recorded responses only for inputs it has a recording for; every other input gets this placeholder.",
+        "description": "Mock mode serves canned responses only for the inputs it has one for; every other input gets this placeholder.",
         "acceptanceCriteria": [
           {
             "given": "ANTHROPIC_API_KEY is set and the mode is auto",
@@ -33,7 +33,7 @@
           },
           {
             "given": "no API key is set",
-            "when": "a document without a recording is analysed",
+            "when": "a document without a canned response is analysed",
             "then": "this generic placeholder result is returned and its quote is flagged as not found"
           }
         ],

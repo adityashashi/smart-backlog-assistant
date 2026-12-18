@@ -22,7 +22,7 @@ import tools.jackson.databind.json.JsonMapper;
 class MockBacklogAiClientTest {
 
     private static final String SAMPLE_KEY = "4be1c0d2" + "0".repeat(56);
-    private static final String GENERIC_OVERVIEW = "Mock mode: no recorded response matches this input, so this is a"
+    private static final String GENERIC_OVERVIEW = "Mock mode: no canned response matches this input, so this is a"
             + " generic placeholder result. Set ANTHROPIC_API_KEY to analyse your own document.";
 
     private final JsonMapper jsonMapper = JsonMapper.builder().build();

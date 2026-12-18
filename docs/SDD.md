@@ -172,7 +172,7 @@ com.smartbacklog
 ├── cli         CliRunner
 ├── pipeline    AnalysisPipeline, AnalysisInput, CostEstimator
 ├── input       DocumentReader, TextNormalizer, SourceDocument, DocumentFormat, BacklogParser, SampleCatalog, SampleInfo
-├── ai          BacklogAiClient, AiRequest, AiResponse, LiveBacklogAiClient, MockBacklogAiClient, PromptBuilder, RenderedPrompt
+├── ai          BacklogAiClient, AiRequest, AiResponse, LiveBacklogAiClient, MockBacklogAiClient, PromptBuilder
 ├── model       BacklogResult … (§4.2), Backlog, BacklogItem, AnalysisResponse, RunMeta, TokenUsage, InputInfo,
 │               StageTiming, ValidationReport …(§4.3), MockFixture (§7.5), AppException, ProblemType
 ├── validation  ResultValidator, QuoteMatcher
@@ -184,8 +184,8 @@ com.smartbacklog
 Allowed dependencies: `api`, `cli` → `pipeline`, `input`, `render`, `model` (`cli` also → `eval`);
 `eval` → `pipeline`, `input`, `render`, `model`; `pipeline` → `input`, `ai`, `validation`, `model`, `config`;
 `ai`, `validation` → `model`, `config`, `input` (for `SourceDocument` and `BacklogParser.canonicalJson`, which
-§8.2 and §9 take); `input`, `render` → `model`, `config`; `model` → nothing but
-`com.fasterxml.jackson.annotation`. Only `ai.LiveBacklogAiClient` and `config.AiConfig` import
+§8.2 and §9 take); `input`, `render` → `model`, `config`; `config` → `ai` (`AiConfig` builds the client
+bean); `model` → nothing but `com.fasterxml.jackson.annotation`. Only `ai.LiveBacklogAiClient` and `config.AiConfig` import
 `com.anthropic.*`. Resources: `backend/src/main/resources/prompts/system-v0.txt`, `user-v0.txt`,
 `system-v1.txt`, `user-v1.txt`, `application.yml`, `application-cli.yml`.
 
@@ -647,13 +647,13 @@ public record AiResponse(BacklogResult result, String model, boolean fallbackUse
 | `app.ai.mode` | `ANTHROPIC_API_KEY` | Result | Log |
 |---|---|---|---|
 | `auto` | set, non-blank | live | INFO `ai.mode.resolved mode=live model=… effort=… promptVersion=… reason=api-key-present` |
-| `auto` | unset/blank | mock | WARN `ai.mode.resolved mode=mock promptVersion=… reason=ANTHROPIC_API_KEY not set; serving recorded responses` |
+| `auto` | unset/blank | mock | WARN `ai.mode.resolved mode=mock promptVersion=… reason=ANTHROPIC_API_KEY not set; serving canned responses` |
 | `live` | unset/blank | startup fails | `IllegalStateException("APP_AI_MODE=live requires ANTHROPIC_API_KEY")` |
 | `live` | set | live | INFO as above |
 | `mock` | any | mock | INFO `ai.mode.resolved mode=mock promptVersion=… reason=configured` |
 
-The key is read only to test presence (`System.getenv`); the SDK reads it itself through `fromEnv()`. In
-mock mode no `AnthropicClient` is built (01 §2). `AiConfig` exposes exactly one bean,
+The key is read only to test presence (`@Value("${ANTHROPIC_API_KEY:}")` constructor parameter); the SDK
+reads it itself through `fromEnv()`. In mock mode no `AnthropicClient` is built (01 §2). `AiConfig` exposes exactly one bean,
 `@Bean BacklogAiClient backlogAiClient(AppProperties p)`, which returns `new MockBacklogAiClient(p)` or, in
 the live branch only:
 
@@ -807,7 +807,7 @@ run by the CLI, and recorded fixtures survive prompt changes.
 The file maps to `model.MockFixture(key, sample, recordedAt, recordedModel, recordedPromptVersion, result)`
 (in `model`, because the CLI writes it and `cli` may not import `ai`). `result` is a `BacklogResult` exactly as
 recorded. `generic.json` has `"key": "generic"` and a small
-schema-valid result whose overview says: "Mock mode: no recorded response matches this input, so this is a
+schema-valid result whose overview says: "Mock mode: no canned response matches this input, so this is a
 generic placeholder result. Set ANTHROPIC_API_KEY to analyse your own document." Its quotes deliberately
 do not come from any real document, so validation will flag them `NOT_FOUND`, which shows the grounding
 check working.
@@ -979,8 +979,8 @@ verbatim quotes first, then write the user stories, backlog analysis, open quest
 assumptions, following the system instructions.
 ```
 
-`PromptBuilder.build(SourceDocument doc, Backlog backlog) → RenderedPrompt(system, user, docTagId,
-backlogTagId)`:
+`PromptBuilder.build(SourceDocument doc, Backlog backlog, String fixtureKey) → AiRequest` (the tag ids stay
+internal):
 - `DOC_ID`, `BACKLOG_ID`: 6 lowercase hex chars each from `SecureRandom`, distinct, new per request
   (Opus 5.5 id-tagged pasted-content pattern, 03 §4).
 - `DOC_NAME`: original filename with every char outside `[A-Za-z0-9._ -]` replaced by `_`, max 100 chars;
