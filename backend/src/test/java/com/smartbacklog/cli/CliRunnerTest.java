@@ -9,6 +9,7 @@ import com.smartbacklog.ai.BacklogAiClient;
 import com.smartbacklog.ai.MockBacklogAiClient;
 import com.smartbacklog.ai.PromptBuilder;
 import com.smartbacklog.config.AppProperties;
+import com.smartbacklog.eval.EvalRunner;
 import com.smartbacklog.input.BacklogParser;
 import com.smartbacklog.input.DocumentReader;
 import com.smartbacklog.input.SampleCatalog;
@@ -175,6 +176,17 @@ class CliRunnerTest {
     }
 
     @Test
+    void anOutOfRangeMinScoreIsAUsageErrorBeforeAnyEvalRun(CapturedOutput output) {
+        var runner = mockRunner();
+
+        runner.run(args("--eval", "--min-score=1.5", "--out=" + out));
+
+        assertThat(runner.getExitCode()).isEqualTo(2);
+        assertThat(output.getErr()).contains("ERROR invalid-request: --min-score");
+        assertThat(out).doesNotExist();
+    }
+
+    @Test
     void aBlankInputValueIsAUsageError(CapturedOutput output) {
         var runner = mockRunner();
 
@@ -287,8 +299,16 @@ class CliRunnerTest {
                 new ResultValidator(),
                 new CostEstimator(props),
                 props);
+        var renderer = new MarkdownRenderer();
+        var catalog = new SampleCatalog(jsonMapper, props);
         return new CliRunner(
-                pipeline, reader, parser, new MarkdownRenderer(), new SampleCatalog(jsonMapper, props), jsonMapper);
+                pipeline,
+                reader,
+                parser,
+                renderer,
+                catalog,
+                jsonMapper,
+                new EvalRunner(pipeline, catalog, renderer, jsonMapper));
     }
 
     private AppProperties props() {

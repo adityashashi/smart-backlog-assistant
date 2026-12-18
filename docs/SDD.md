@@ -1360,7 +1360,7 @@ binding. Secrets come only from the environment; `application.yml` never contain
 | `APP_LIMITS_MAX_BACKLOG_BYTES` | `app.limits.max-backlog-bytes` | `1MB` | `BacklogParser` |
 | `APP_LIMITS_MAX_DOCUMENT_CHARS` | `app.limits.max-document-chars` | `150000` | `DocumentReader` |
 | `APP_LIMITS_MAX_BACKLOG_ITEMS` | `app.limits.max-backlog-items` | `200` | `BacklogParser` |
-| `APP_SAMPLES_DIR` | `app.samples-dir` | empty = auto-detect: the first of `./samples`, `../samples` that contains `rubrics/` (works from the repo root, as `scripts/run-cli.sh` runs, and from `backend/`, as Maven runs); startup fails if neither exists. Docker sets `/app/samples` | `SampleCatalog`, `MockBacklogAiClient`, `EvalRunner` |
+| `APP_SAMPLES_DIR` | `app.samples-dir` | empty = auto-detect: the first of `./samples`, `../samples` that contains `rubrics/` (works from the repo root, as `scripts/run-cli.sh` runs, and from `backend/`, as Maven runs); startup fails if neither exists. Docker sets `/app/samples` | `SampleCatalog` (also for `EvalRunner`, via `rubricsDir()`, since `eval` may not import `config`), `MockBacklogAiClient` |
 | — | `spring.servlet.multipart.max-file-size` / `max-request-size` | `5MB` / `7MB` | Spring |
 | — | `server.tomcat.max-swallow-size` | `8MB` | Tomcat (clean 413 instead of a reset) |
 | — | `spring.mvc.problemdetails.enabled` | `true` | Spring |
@@ -1435,7 +1435,7 @@ backlogId, suggestedChange, reason.
 | `mentioned_in` | `pattern`, `sections` | Some element of any listed section matches |
 | `absent_in` | `pattern`, `sections` | No element of any listed section matches |
 
-Unknown `type` or a missing required parameter fails rubric loading (a harness bug, exit 1).
+Unknown `type`, a missing required parameter, an invalid regex or an unknown section name fails rubric loading (a harness bug, exit 1); every rubric loads before the first model call. A failing pipeline run aborts the eval with that error's §5.4 exit code and writes no files. A sample with no required checks scores 1.00.
 
 **Scoring.** Per sample: `score = requiredPassed / requiredTotal` (rounded to 2 decimals); advisory checks
 (`required: false`) are reported but not scored. A sample passes when `score ≥ --min-score`. Exit 5 if any
@@ -1452,6 +1452,9 @@ Eval: mode=mock promptVersion=v1 minScore=1.00
 Failed required checks:
 - sample-1 S1-05 story_present: no story core text matched /pause|cancel/
 ```
+
+`Failed required checks` appears whenever a required check failed, in passing samples too; a run that is not
+mock ends with `Total estimated cost: $0.4044`.
 
 **Mock mode.** Each sample's input hashes to its recorded fixture (§7.5), so `--eval` in mock mode is
 deterministic and replays the real recorded outputs; it costs nothing and runs in CI. Before T-14 records the

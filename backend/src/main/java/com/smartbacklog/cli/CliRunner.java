@@ -2,6 +2,7 @@ package com.smartbacklog.cli;
 
 import static java.util.stream.Collectors.joining;
 
+import com.smartbacklog.eval.EvalRunner;
 import com.smartbacklog.input.BacklogParser;
 import com.smartbacklog.input.DocumentReader;
 import com.smartbacklog.input.SampleCatalog;
@@ -14,6 +15,7 @@ import com.smartbacklog.pipeline.AnalysisInput;
 import com.smartbacklog.pipeline.AnalysisPipeline;
 import com.smartbacklog.render.MarkdownRenderer;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -46,6 +48,7 @@ public class CliRunner implements ApplicationRunner, ExitCodeGenerator {
     private final MarkdownRenderer renderer;
     private final SampleCatalog catalog;
     private final JsonMapper jsonMapper;
+    private final EvalRunner evalRunner;
     private int exitCode;
 
     public CliRunner(
@@ -54,13 +57,15 @@ public class CliRunner implements ApplicationRunner, ExitCodeGenerator {
             BacklogParser backlogParser,
             MarkdownRenderer renderer,
             SampleCatalog catalog,
-            JsonMapper jsonMapper) {
+            JsonMapper jsonMapper,
+            EvalRunner evalRunner) {
         this.pipeline = pipeline;
         this.reader = reader;
         this.backlogParser = backlogParser;
         this.renderer = renderer;
         this.catalog = catalog;
         this.jsonMapper = jsonMapper;
+        this.evalRunner = evalRunner;
     }
 
     @Override
@@ -71,7 +76,7 @@ public class CliRunner implements ApplicationRunner, ExitCodeGenerator {
         try {
             // Every mode (a single file here, --eval beside it) shares this catch block, so stderr and exit codes
             // stay uniform.
-            exitCode = analyzeFile(args);
+            exitCode = args.containsOption("eval") ? runEval(args) : analyzeFile(args);
         } catch (UsageException e) {
             exitCode = fail(2, ProblemType.INVALID_REQUEST.slug(), e.getMessage(), null);
         } catch (AppException e) {
@@ -100,6 +105,23 @@ public class CliRunner implements ApplicationRunner, ExitCodeGenerator {
     static int exitCodeFor(ProblemType type) {
         if (type == ProblemType.INTERNAL_ERROR) return 1;
         return type.status() < 500 ? 3 : 4;
+    }
+
+    private int runEval(ApplicationArguments args) {
+        var out = Path.of(option(args, "out").orElse("out/eval"));
+        double minScore;
+        try {
+            minScore = Double.parseDouble(option(args, "min-score").orElse("1.0"));
+        } catch (NumberFormatException e) {
+            throw new UsageException("--min-score must be a number between 0 and 1.");
+        }
+        if (minScore < 0 || minScore > 1) throw new UsageException("--min-score must be between 0 and 1.");
+        try {
+            return evalRunner.run(out, minScore);
+        } catch (IOException e) {
+            // Report writing failed after the runs; exit 1 like any other unexpected failure.
+            throw new UncheckedIOException(e);
+        }
     }
 
     private int analyzeFile(ApplicationArguments args) {

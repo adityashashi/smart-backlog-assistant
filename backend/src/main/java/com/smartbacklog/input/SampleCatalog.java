@@ -27,7 +27,7 @@ public class SampleCatalog {
     /** Every sample, sorted by id. Read on each call: three small files, and an edited rubric shows up at once. */
     public List<SampleInfo> list() {
         var samplesDir = Path.of(props.samplesDir());
-        try (var rubrics = Files.list(samplesDir.resolve("rubrics"))) {
+        try (var rubrics = Files.list(rubricsDir())) {
             return rubrics.filter(file -> file.toString().endsWith(".json"))
                     .map(file -> info(samplesDir, file))
                     .sorted(Comparator.comparing(SampleInfo::id))
@@ -35,6 +35,11 @@ public class SampleCatalog {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    /** The eval reads the full rubrics from here: {@code eval} may not depend on {@code config} (SDD §3.3). */
+    public Path rubricsDir() {
+        return Path.of(props.samplesDir(), "rubrics");
     }
 
     /** Throws {@code AppException(SAMPLE_NOT_FOUND)} for an unknown id. */
