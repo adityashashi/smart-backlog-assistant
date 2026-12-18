@@ -246,7 +246,7 @@ types: the classes those tasks implement exist as stubs whose methods throw `Uns
 - `backend/src/main/java/com/smartbacklog/ai/LiveBacklogAiClient.java`
 - `backend/src/main/java/com/smartbacklog/config/AiConfig.java` (live branch)
 - `backend/src/test/java/com/smartbacklog/ai/{LiveBacklogAiClientTest,SchemaShapeTest}.java`
-- `backend/src/test/resources/claude/{success,refusal,max-tokens,invalid-schema,error-429,error-500}.json`
+- `backend/src/test/resources/fixtures/{success,refusal,max-tokens,invalid-schema,error-429,error-500}.json`
 
 **Acceptance criteria:**
 - [ ] Request built exactly per SDD §7.3 on the beta path; WireMock request assertions from SDD §14.1 all pass (model, `max_tokens`, effort, format present, `system[0].cache_control`, no `temperature`/`thinking`, `fallbacks` + `anthropic-beta` when enabled, absent when `fallbacks-enabled=false`).
