@@ -16,7 +16,13 @@ Three realistic inputs, one per use case, each paired with an existing backlog. 
 - `backlogs/`: existing backlog exports in the input schema of `03-domain-and-prompting.md` §3.
 - `rubrics/`: the deterministic scoring rules per sample, used by the `--eval` harness.
 - `expected/`: responses recorded from live runs of each sample (SDD §10.2). Filled in T-14.
-- `mock-responses/`: the canned responses that offline mock mode returns for a known sample (matched by content hash, SDD §7.5). `generic.json` arrives in T-05; the per-sample fixtures are recorded in T-14.
+- `mock-responses/`: the canned responses that offline mock mode returns for a known sample (matched by content hash, SDD §7.5). `generic.json` is the placeholder for any other input.
+
+### `mock-responses/sample-*.json` are hand-written, not recorded
+
+`sample-1.json`, `sample-2.json` and `sample-3.json` are **hand-written synthetic fixtures** (T-17), marked `"recordedModel": "hand-written"`. No API key was available, so they are canned answers written to the standard of `backend/src/main/resources/prompts/system-v1.txt` and the rubrics. They were **not** recorded from a live model. Every quote is copied verbatim from the document text the app extracts (PDFBox output for the PDF), so validation shows each quote `VERIFIED`. Each `key` is the real `AnalysisPipeline.fixtureKey` of the sample's normalized text and canonical backlog.
+
+What they prove: the pipeline, the validation and the eval scoring work end to end offline. They say nothing about model quality, because a person wrote the answers to pass the rubric. T-14 replaces them with recordings from live runs once an API key is available. Edit an input or backlog and its key changes, so mock mode falls back to `generic.json` until the fixture's key is recomputed.
 
 ## Running a sample
 
