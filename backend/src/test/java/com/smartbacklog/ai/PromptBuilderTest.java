@@ -124,9 +124,9 @@ class PromptBuilderTest {
 
     @Test
     void fileNamesAreSanitizedAndCappedAt100Chars() {
-        assertThat(PromptBuilder.sanitizeName("a\"b<c>.md")).isEqualTo("a_b_c_.md");
-        assertThat(PromptBuilder.sanitizeName("My notes-v2.final.txt")).isEqualTo("My notes-v2.final.txt");
-        assertThat(PromptBuilder.sanitizeName("x".repeat(150))).isEqualTo("x".repeat(100));
+        assertThat(SourceDocument.safeName("a\"b<c>.md")).isEqualTo("a_b_c_.md");
+        assertThat(SourceDocument.safeName("My notes-v2.final.txt")).isEqualTo("My notes-v2.final.txt");
+        assertThat(SourceDocument.safeName("x".repeat(150))).isEqualTo("x".repeat(100));
     }
 
     @Test

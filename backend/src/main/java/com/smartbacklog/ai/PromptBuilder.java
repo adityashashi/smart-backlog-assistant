@@ -20,8 +20,6 @@ import org.springframework.stereotype.Component;
 public class PromptBuilder {
 
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{\\{([A-Z_]+)}}");
-    private static final Pattern UNSAFE_NAME_CHAR = Pattern.compile("[^A-Za-z0-9._ -]");
-    private static final int MAX_NAME_CHARS = 100;
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final String system;
@@ -42,7 +40,7 @@ public class PromptBuilder {
         }
         var values = Map.of(
                 "DOC_ID", docId,
-                "DOC_NAME", sanitizeName(doc.name()),
+                "DOC_NAME", SourceDocument.safeName(doc.name()),
                 "DOC_FORMAT", doc.format().wire(),
                 "DOCUMENT_TEXT", doc.text(),
                 "BACKLOG_ID", backlogId,
@@ -57,12 +55,6 @@ public class PromptBuilder {
             return Matcher.quoteReplacement(value);
         });
         return new AiRequest(system, user, fixtureKey);
-    }
-
-    /** Keeps the name from breaking out of its {@code name="…"} attribute. */
-    static String sanitizeName(String name) {
-        var safe = UNSAFE_NAME_CHAR.matcher(name).replaceAll("_");
-        return safe.length() > MAX_NAME_CHARS ? safe.substring(0, MAX_NAME_CHARS) : safe;
     }
 
     private static String tagId() {
