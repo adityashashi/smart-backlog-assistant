@@ -16,6 +16,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Locale;
 import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.io.MemoryUsageSetting;
+import org.apache.pdfbox.io.RandomAccessReadBuffer;
+import org.apache.pdfbox.pdmodel.encryption.InvalidPasswordException;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.springframework.stereotype.Component;
 
@@ -26,6 +29,14 @@ public class DocumentReader {
     private static final byte[] PDF_MAGIC = "%PDF-".getBytes(StandardCharsets.US_ASCII);
     private static final String SCANNED = "No text could be extracted from %s (%d pages). Scanned PDFs are not"
             + " supported; export the document as text or a text-based PDF.";
+    private static final String ENCRYPTED = "The PDF is encrypted or password-protected; remove the protection first.";
+    /*
+     * A file under max-file-bytes can still declare thousands of pages or huge streams. 500 pages is far more than
+     * max-document-chars of prose, so a real document never hits it, while extraction time stays bounded.
+     */
+    static final int MAX_PDF_PAGES = 500;
+    // PDFBox's default scratch cache is unbounded heap; with this cap a hostile file fails as unreadable instead.
+    private static final long MAX_PDF_SCRATCH_BYTES = 64L * 1024 * 1024;
 
     private final AppProperties props;
 
@@ -90,15 +101,18 @@ public class DocumentReader {
 
     // PDFBox runs locally (D-14): one text path for all formats, and quotes are verified against what we extracted.
     private SourceDocument readPdf(String name, byte[] bytes) {
-        try (var doc = Loader.loadPDF(bytes)) {
-            if (doc.isEncrypted()) {
-                throw new AppException(UNREADABLE_PDF, "Encrypted PDFs are not supported.");
-            }
+        var scratch = MemoryUsageSetting.setupMainMemoryOnly(MAX_PDF_SCRATCH_BYTES).streamCache;
+        try (var doc = Loader.loadPDF(new RandomAccessReadBuffer(bytes), scratch)) {
+            if (doc.isEncrypted()) throw new AppException(UNREADABLE_PDF, ENCRYPTED);
+            int pages = doc.getNumberOfPages();
+            if (pages > MAX_PDF_PAGES) throw tooLarge("The PDF has %,d pages; the limit is %,d.", pages, MAX_PDF_PAGES);
             var stripper = new PDFTextStripper();
             stripper.setSortByPosition(true);
-            int pages = doc.getNumberOfPages();
             var text = checked(stripper.getText(doc), UNREADABLE_PDF, SCANNED.formatted(name, pages));
             return new SourceDocument(name, DocumentFormat.PDF, text, pages);
+        } catch (InvalidPasswordException e) {
+            // Thrown for a user password, before isEncrypted() can be asked; same answer either way.
+            throw new AppException(UNREADABLE_PDF, ENCRYPTED);
         } catch (IOException e) {
             throw new AppException(UNREADABLE_PDF, "The PDF could not be parsed.");
         }
@@ -118,7 +132,7 @@ public class DocumentReader {
     }
 
     /** Locale-independent digit grouping, so the detail reads the same on every server. */
-    private static AppException tooLarge(String template, Object... numbers) {
+    static AppException tooLarge(String template, Object... numbers) {
         return new AppException(INPUT_TOO_LARGE, String.format(Locale.ROOT, template, numbers));
     }
 }

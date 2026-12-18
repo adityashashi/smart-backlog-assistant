@@ -584,17 +584,24 @@ the limit is 150,000. Split the document and analyse each part." Never truncate.
 ### §6.3 PDF (D-14, PDFBox 3.0.8)
 
 ```java
-try (PDDocument doc = Loader.loadPDF(bytes)) {          // InvalidPasswordException → unreadable-pdf
-    if (doc.isEncrypted()) throw new AppException(UNREADABLE_PDF, "Encrypted PDFs are not supported.");
+var scratch = MemoryUsageSetting.setupMainMemoryOnly(64 MB).streamCache;  // bounded, not PDFBox's unbounded default
+try (PDDocument doc = Loader.loadPDF(new RandomAccessReadBuffer(bytes), scratch)) {
+    if (doc.isEncrypted()) throw new AppException(UNREADABLE_PDF, ENCRYPTED);
+    int pages = doc.getNumberOfPages();
+    if (pages > MAX_PDF_PAGES) throw tooLarge(...);      // 500, a constant: checked before getText
     var stripper = new PDFTextStripper();
     stripper.setSortByPosition(true);
     String text = stripper.getText(doc);
-    int pages = doc.getNumberOfPages();
-}
+} catch (InvalidPasswordException e) { throw new AppException(UNREADABLE_PDF, ENCRYPTED); }
 ```
 
-Any `IOException` from loading → 422 `unreadable-pdf` ("could not be parsed"). Text blank after §6.2 → 422
-`unreadable-pdf` (scanned). Log `pages` and `chars`. Sending the PDF natively to Claude is future work (§17.3).
+An encrypted PDF (a user password makes `loadPDF` throw `InvalidPasswordException`; an owner password alone
+loads with `isEncrypted()`) → 422 `unreadable-pdf`, detail "The PDF is encrypted or password-protected; remove
+the protection first." More than 500 pages → 413 `input-too-large` naming both numbers, before extraction
+(`DocumentReader.MAX_PDF_PAGES`; a constant, not an `app.limits` key: 500 pages is far more than 150,000 chars
+of prose, so it only stops hostile files). Any other `IOException` from loading, including the 64 MB scratch
+cap → 422 `unreadable-pdf` ("could not be parsed"). Text blank after §6.2 → 422 `unreadable-pdf` (scanned).
+Log `pages` and `chars`. Sending the PDF natively to Claude is future work (§17.3).
 
 ### §6.4 Backlog (`BacklogParser`)
 

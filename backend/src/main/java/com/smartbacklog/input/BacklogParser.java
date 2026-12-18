@@ -1,6 +1,6 @@
 package com.smartbacklog.input;
 
-import static com.smartbacklog.model.ProblemType.INPUT_TOO_LARGE;
+import static com.smartbacklog.input.DocumentReader.tooLarge;
 import static com.smartbacklog.model.ProblemType.INVALID_BACKLOG;
 
 import com.smartbacklog.config.AppProperties;
@@ -10,7 +10,6 @@ import com.smartbacklog.model.BacklogItem;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.util.DefaultIndenter;
@@ -116,10 +115,6 @@ public class BacklogParser {
     private static String text(JsonNode node, String field, String fallback) {
         var value = node.get(field);
         return value == null || value.isNull() ? fallback : value.asString().strip();
-    }
-
-    private static AppException tooLarge(String template, Object... numbers) {
-        return new AppException(INPUT_TOO_LARGE, String.format(Locale.ROOT, template, numbers));
     }
 
     /** Pretty-printed {@code {"project": …, "items": […]}} with fields in record order and {@code \n} line ends. */

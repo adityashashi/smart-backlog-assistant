@@ -10,10 +10,14 @@ import com.smartbacklog.model.AppException;
 import com.smartbacklog.model.ProblemType;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.Arrays;
 import java.util.Random;
+import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
+import org.apache.pdfbox.pdmodel.encryption.AccessPermission;
+import org.apache.pdfbox.pdmodel.encryption.StandardProtectionPolicy;
 import org.apache.pdfbox.pdmodel.font.PDType1Font;
 import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
 import org.junit.jupiter.api.Test;
@@ -123,6 +127,36 @@ class DocumentReaderTest {
         assertProblem(() -> reader.read("broken.pdf", bytes), ProblemType.UNREADABLE_PDF);
     }
 
+    @Test
+    void encryptedPdfIsUnreadableAndSaysSo() throws IOException {
+        // A user password makes PDFBox throw on load; an owner password alone loads but reports isEncrypted().
+        for (var userPassword : new String[] {"secret", ""}) {
+            var bytes = encrypted(pdf("Hidden requirement."), userPassword);
+
+            assertThatThrownBy(() -> reader.read("locked.pdf", bytes)).isInstanceOfSatisfying(AppException.class, e -> {
+                assertThat(e.type()).isEqualTo(ProblemType.UNREADABLE_PDF);
+                assertThat(e.detail()).contains("encrypted");
+            });
+        }
+    }
+
+    @Test
+    void pdfOverThePageCapIsTooLargeBeforeExtraction() throws IOException {
+        var pages = new String[DocumentReader.MAX_PDF_PAGES + 1];
+        Arrays.fill(pages, "");
+
+        assertThatThrownBy(() -> reader.read("huge.pdf", pdf(pages))).isInstanceOfSatisfying(AppException.class, e -> {
+            assertThat(e.type()).isEqualTo(ProblemType.INPUT_TOO_LARGE);
+            assertThat(e.detail()).contains("501").contains("500");
+        });
+    }
+
+    @Test
+    void safeNameReplacesUnsafeCharactersAndCapsTheLength() {
+        assertThat(SourceDocument.safeName("../notes\n\r<x>.md")).isEqualTo(".._notes___x_.md");
+        assertThat(SourceDocument.safeName("a".repeat(150))).hasSize(100);
+    }
+
     static DocumentReader reader(long maxFileBytes, int maxDocumentChars) {
         return new DocumentReader(new AppProperties(
                 null,
@@ -148,6 +182,15 @@ class DocumentReaderTest {
                     content.endText();
                 }
             }
+            var out = new ByteArrayOutputStream();
+            doc.save(out);
+            return out.toByteArray();
+        }
+    }
+
+    private static byte[] encrypted(byte[] pdf, String userPassword) throws IOException {
+        try (var doc = Loader.loadPDF(pdf)) {
+            doc.protect(new StandardProtectionPolicy("owner", userPassword, new AccessPermission()));
             var out = new ByteArrayOutputStream();
             doc.save(out);
             return out.toByteArray();
