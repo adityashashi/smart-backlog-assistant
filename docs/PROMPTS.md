@@ -1,10 +1,11 @@
 # Prompts
 
-> Status: prompt v1 and the v0 control are fully specified (SDD §8). The prompt files are created in T-04
-> and the experiments run in T-15. Nothing on this page reports a measured result yet; every experiment is
-> labelled `planned`. Once T-04 lands, the files in
-> [`backend/src/main/resources/prompts/`](../backend/src/main/resources/prompts/) are canonical. If they
-> ever differ from the copies here, the files win and this page is out of date.
+> **Status:** prompt v1 (the default) and the v0 control exist as files in
+> [`backend/src/main/resources/prompts/`](../backend/src/main/resources/prompts/). The copies on this page
+> were checked byte for byte against those files on 2026-12-19, and `PromptBuilderTest` pins each file's
+> hash. If the two ever differ, the files win. **No experiment has run yet.** The live eval of v1 waits on
+> T-14 and the experiments E1–E3 on T-15, because both need an API key. Every result row below is marked
+> `planned` or `pending`.
 
 ## Approach
 
@@ -76,8 +77,8 @@ Sources:
 
 ## System prompt v1
 
-`prompts/system-v1.txt`, verbatim from SDD §8.1. About 1,800 tokens (estimate), above the 512-token
-caching minimum.
+`prompts/system-v1.txt`, verbatim from the file (also SDD §8.1). It is 7,068 characters (measured, from the
+`prompt.built systemChars=` log line) and about 1,800 tokens (estimate), above the 512-token caching minimum.
 
 ```text
 You are a senior agile product analyst embedded in a software team. You turn raw source
@@ -196,7 +197,7 @@ Note: no story for overdue emails. LIB-7 exists and the source adds nothing new.
 
 ## User-message template v1
 
-`prompts/user-v1.txt`, verbatim from SDD §8.2.
+`prompts/user-v1.txt`, verbatim from the file (also SDD §8.2).
 
 ```text
 <source_document id="{{DOC_ID}}" name="{{DOC_NAME}}" format="{{DOC_FORMAT}}">
@@ -266,14 +267,17 @@ enums  Priority MUST|SHOULD|COULD|WONT
   form.
 - **Quotes on requirements only:** that gives one place to verify and a clean traceability chain. There is
   no `duplicateOf` on stories, because a duplicate gets a `duplicates` entry instead of a story.
-- **Unverified until T-08:** that the SDK keeps record order and turns enums into schema `enum` lists.
-  `SchemaShapeTest` asserts both, and SDD §4.2 lists the fallbacks.
+- **Verified in T-08, with one surprise:** the SDK turns enums into schema `enum` lists, but its schema
+  generator emits properties **alphabetically** (`assumptions, backlogAnalysis, openQuestions, stories,
+  summary`). That order would have put stories before the quoted requirements. `LiveBacklogAiClient`
+  therefore reorders every object's `properties` and `required` to the record-component order before
+  sending the schema. `SchemaShapeTest` asserts the order above (SDD §17.2).
 
 ## Versioning rules (B6)
 
 - A version is the pair `system-vN.txt` + `user-vN.txt`; `APP_AI_PROMPT_VERSION` selects it, and
   `meta.promptVersion` reports it in every response, CLI file and eval report.
-- Released files are never edited in place. A change creates `vN+1` and a row in the log below with the
+- Released files are never edited in place, and `PromptBuilderTest.releasedPromptFilesMatchTheirPinnedHashes` fails if one is. A change creates `vN+1` and a row in the log below with the
   motivation (a failing rubric check or log evidence), a diff summary and before/after eval scores from
   real runs.
 - Mock fixtures are keyed on input only, so they survive prompt changes. They are re-recorded only when
@@ -285,8 +289,8 @@ Rows are added only after a run. "Measured effect" cites a saved eval report; no
 
 | Version | Date | Change | Hypothesis | Measured effect on eval | Evidence |
 |---|---|---|---|---|---|
-| v0 | 2026-12-18 (specified) | Minimal control: role + one-line task + schema | Without grounding, backlog and safety rules, the model will invent criteria, re-file duplicates, settle conflicts and obey injections | `planned` (E1) | — |
-| v1 | 2026-12-18 (specified) | Baseline: role, untrusted-content policy, grounding, story, priority, backlog and output rules, one few-shot (SDD §8.1) | Passes most required rubric checks on all 3 samples | `pending T-14` (first live eval) | `samples/expected/eval-report-live.md` (to be created) |
+| v0 | 2026-12-19 (file, T-04) | Minimal control: role + one-line task + schema | Without grounding, backlog and safety rules, the model will invent criteria, re-file duplicates, settle conflicts and obey injections | `planned` (E1) | — |
+| v1 | 2026-12-19 (file, T-04) | Baseline: role, untrusted-content policy, grounding, story, priority, backlog and output rules, one few-shot (SDD §8.1) | Passes most required rubric checks on all 3 samples | `pending T-14` (first live eval). Mock eval 1.00 on all samples uses hand-written fixtures, so it does not measure the prompt | `samples/expected/eval-report-live.md` (created by T-14) |
 | E1 | — | v0 vs v1, live, effort `medium`, 3 samples | v1 scores higher on grounding, duplicates, conflicts and injection checks | `planned` | — |
 | E2 | — | v1 at effort `low` vs `medium` | `low` cuts latency and cost; the score drop, if any, is measurable | `planned` | — |
 | E3 | — | Fix-forward: change only the rule behind each failing required check → v2. If v1 passes everything, a robustness probe instead (sample 1 with the injection moved into a backlog description) | Targeted rule edits fix specific failures without regressions | `planned` | — |

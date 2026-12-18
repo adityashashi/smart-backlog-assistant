@@ -463,7 +463,20 @@ T-13 system check, 2026-12-19, macOS + Docker 29.3.1, no API key in the shell (`
 - [ ] Every row of REQUIREMENTS §6 points to a file that now exists and contains the evidence (checked row by row; fix gaps or mark them).
 - [ ] A fresh clone, `docker compose up --build`, no key: UI works and the README steps succeed verbatim (manual).
 
-**Notes:**
+**Notes:** The keyless parts were done on 2026-12-19. T-16 stays unticked because it depends on T-15, and
+T-15 depends on T-14 (API key).
+- Done: the README rewrite (problem, approach, Mermaid diagram, Docker/mock/live quick start, native run,
+  CLI and eval, features, config, testing summary, prompt highlights, AI usage, CI badge, layout, LOC table
+  with method and an honest statement, doc links). Also done: TESTING.md (pyramid with per-class Surefire
+  counts, 307 backend + 24 frontend; samples; mock eval with the hand-written-fixture disclaimer; system
+  check; negative checks), REFLECTION.md, the AI_LOG implementation and review entries, the PROMPTS.md
+  keyless parts, the SDD §16 re-baseline, stale-reference fixes and the REQUIREMENTS §6 row-by-row check.
+- The mock eval was re-run for the docs: `APP_AI_MODE=mock scripts/run-cli.sh --eval` → exit 0, 18/18,
+  24/24 (+1/1), 17/17, quotes 9/9, 13/13, 9/9.
+- Waiting on T-14/T-15: the live eval table, the live metrics, manual review of real output,
+  `samples/expected/*`, and the §6 rows marked "pending T-14".
+- Not done: `docs/screenshot.png`, because no browser was available. The README says so. The
+  fresh-clone criterion is covered by the T-13 system check on this checkout, not by a separate fresh clone.
 
 ---
 

@@ -1601,6 +1601,23 @@ the two tiers; the README reports both tiers and the method. Excluded everywhere
 `frontend/src/types.ts` is reported as boilerplate (type mirrors). If core exceeds 600, simplify before
 adding features; the README states the measured numbers whatever they are.
 
+**Re-baseline (2026-12-19, after review fixes; `scripts/loc.sh`, cloc 2.12.0):**
+
+| Tier | Models | AI + prompt code | Pipeline | UI | Input | Validation | Render | Eval | API + CLI + config + main | Total |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Budget | 90 | 170 | 70 | 200 | 110 | 120 | 50 | 120 | 140 | ≈ 1,070 |
+| Measured | 311 | 444 | 198 | 363 | 315 | 239 | 178 | 357 | 567 | 2,972 |
+
+Core measures 1,316 (budget ≈ 530) and supporting 1,656 (≈ 540). `types.ts` is 81, and prompt text is 125
+non-blank lines, outside code. Core is past the 600 "simplify" threshold. The review pass already removed
+dead seams (`RenderedPrompt`, the env-reader), duplicated helpers and the extra eval check types.
+
+**Decision:** report the numbers honestly instead of cutting MUST or SHOULD features to reach the budget.
+Most of the overrun is the type and error surface of a Java/Spring + React stack: records with schema
+descriptions, the ProblemDetail catalogue, validated config and the CLI. The rest is the evidence features
+(grounding validation, eval, mock mode). These are what make the output checkable. The README's LOC section
+names what a minimal 500-line version would drop.
+
 ---
 
 ## §17 Risks, unverified items, future work

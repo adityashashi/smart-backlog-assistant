@@ -124,3 +124,31 @@ T-14 (live runs) and T-15 (prompt experiments) stay open and need an API key; ea
   - **Blockers fixed:** T-09 needed T-07's files; T-04 needed T-02's `canonicalJson`; the `implement-task` skill contradicted the parallel workflow.
   - **Major fixes:** the stage-1 contract list was incomplete; `main()` had two owners; synthetic fixtures were mislabelled as "recorded"; review ran after docs (stale counts); commit attribution; worktree memory and port limits.
   - **Also:** T-05 and T-08 start earlier, T-17 is registered, and docs moved after review.
+
+## Execution summary
+
+Recorded 2026-12-19.
+
+| Stage | Outcome |
+|---|---|
+| 0 | Baseline `1af1bc7`; the plan landed as `9753e0a` |
+| 1 | T-01 with every §4 contract (`d3bead7`) |
+| 2 | T-02, T-03, T-04 → T-05, T-08 and FE T-11 + T-12, run as parallel worktree agents. Each was cherry-picked onto `main`, verified and pushed |
+| 3 | T-06 pipeline |
+| 4 | T-07 (M1), T-09, T-10 and T-17 |
+| 5 | T-13: the container system check passed with no key (TASKS T-13 Notes); CI is green |
+| 6 | Code review (Standards + Spec + an independent reviewer). All findings were fixed on 4 parallel fix branches (`c375bcf` … `f35cd2b`) |
+| 7 | T-16 keyless docs (the `docs:` commits after `f35cd2b`) |
+
+- **Totals:** about 40 commits on `main`, all pushed. 307 backend tests and 24 frontend tests. Mock eval
+  1.00 on all three samples (hand-written fixtures).
+- **Deviations from this plan:**
+  - The §4 `ai.RenderedPrompt` contract was removed in review: `PromptBuilder.build` returns `AiRequest`.
+  - The `EnvReader` seam was replaced by a `@Value` key-presence check.
+  - CI raised `--min-score` to 1.0 before T-14 (§5 said it would stay at 0), because the T-17 fixtures
+    already score 1.0 and a threshold of 0 could never fail.
+- **Remains:**
+  - T-14: live runs, recorded fixtures, `samples/expected/`, live metrics.
+  - T-15: E1–E3.
+  - The live parts of T-16.
+  - All three need an API key, about $1–3 in total.
