@@ -520,7 +520,9 @@ Example:
 ### §5.4 CLI contract (D-19)
 
 Run with `java -jar smart-backlog-assistant.jar <args>` (native) or `docker compose run --rm app <args>`.
-Spring parses only `--name=value` (02 §5).
+Spring parses only `--name=value` (02 §5). An undotted option outside the table below (a typo such as
+`--bcklog=`) or a bare argument is a usage error naming it; dotted options are Spring properties
+(`--spring.profiles.active=cli`) and pass through.
 
 | Arg | Required | Meaning |
 |---|---|---|
@@ -530,8 +532,10 @@ Spring parses only `--name=value` (02 §5).
 | `--eval` | no | Run all samples and score them (§14.3) |
 | `--min-score=<0..1>` | no (eval only) | Required-check pass rate each sample must reach; default `1.0` |
 
-Outputs in `--out`: `result.json` (pretty `AnalysisResponse`), `stories.md` (§10.1), `run-log.txt` (one line
-per stage from `meta.stages` plus the final summary line, same text as the INFO logs, §11.1) and, in live
+Outputs in `--out`: `result.json` (pretty `AnalysisResponse`), `stories.md` (§10.1), `run-log.txt` (the run's
+`com.smartbacklog` INFO/WARN log messages in order, exactly the `event key=value` text of §11.1, e.g.
+`input.parsed …`, `ai.mock.hit …` or `ai.call.start …`/`ai.call.done …`, `analysis.done …`, then the final
+summary line) and, in live
 mode only, `mock-fixture.json` (the fixture file for this input, §7.5). Stdout prints the stage lines and a
 final line `Wrote out/sample-1 (5 stories, validation PASS, $0.1348, 41.9 s)`. `application-cli.yml` turns
 the banner off and sets the root log level to `WARN`, `com.smartbacklog` to `INFO`.
@@ -539,8 +543,8 @@ the banner off and sets the root log level to `WARN`, `com.smartbacklog` to `INF
 | Exit code | Meaning |
 |---|---|
 | 0 | Success (validation warnings do not change the code) |
-| 1 | `internal-error` or any unexpected exception |
-| 2 | Usage error: missing `--input`, unreadable path, unknown arg value |
+| 1 | `internal-error`, any unexpected exception, or output that cannot be written after the analysis ran |
+| 2 | Usage error: missing `--input`, unreadable input path, unknown option or arg value |
 | 3 | Input rejected: any `AppException` with a 4xx status |
 | 4 | AI failure: any `AppException` with a 5xx status other than `internal-error` |
 | 5 | Eval: at least one sample below `--min-score` |
@@ -829,9 +833,9 @@ fails startup (naming the file). `analyze`: look up `fixtureKey`; hit → INFO `
 key=4be1c0d2`; miss → WARN `ai.mock.miss key=… using generic fixture`. Returns `AiResponse(result,
 props.ai().model(), false, "mock", TokenUsage(0,0,0,0), fileName, "mock")`. No sleep, no network.
 
-**Recording.** In live mode the CLI also writes `mock-fixture.json` (key, sample id if the input path
-matches a catalog sample, timestamp, model, prompt version, result). T-14 copies these into
-`samples/mock-responses/sample-N.json`.
+**Recording.** In live mode the CLI also writes `mock-fixture.json` (`meta.fixtureKey`, the input file name as
+`sample`, timestamp, model, prompt version, result). Copying one into `samples/mock-responses/sample-N.json`
+includes setting `sample` to the sample id.
 
 ### §7.6 Cost estimation (B4)
 
@@ -1254,8 +1258,8 @@ logged in sanitized form (§8.2). The document is identified by the first 8 hex 
 | cli | INFO | `cli.done out=out/sample-1 files=result.json,stories.md,run-log.txt exit=0` |
 | eval | INFO | `eval.sample id=sample-1 mode=mock required=17/18 advisory=1/1 score=0.94 result=FAIL` then `eval.done samples=3 passed=2 minScore=1.0 exit=5` |
 
-`meta.stages[].detail` carries the same key=value text as the stage line (without `ms`), so the UI and
-`run-log.txt` show the process too. `pages=` appears only for PDFs. The `ai_call` lines come from the
+`meta.stages[].detail` carries the same key=value text as the stage line (without `ms`), so the UI shows the
+process too; the CLI's `run-log.txt` holds the log messages themselves (§5.4). `pages=` appears only for PDFs. The `ai_call` lines come from the
 client (`ai.call.*` or `ai.mock.*`), so the pipeline logs no extra line for that stage, and its detail is
 `stop= in= out=`, a subset of `ai.call.done`. `sha=` and `InputInfo.documentSha256` hash the normalized
 document text in UTF-8, so upload and paste of the same text agree.

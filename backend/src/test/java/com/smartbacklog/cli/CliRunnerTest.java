@@ -85,7 +85,8 @@ class CliRunnerTest {
     void mockRunWritesTheThreeFilesAndNoFixture(CapturedOutput output) throws IOException {
         var runner = mockRunner();
 
-        runner.run(args("--input=" + input, "--backlog=" + backlog, "--out=" + out));
+        // Dotted options are Spring properties, not typos.
+        runner.run(args("--spring.profiles.active=cli", "--input=" + input, "--backlog=" + backlog, "--out=" + out));
 
         assertThat(runner.getExitCode()).isZero();
         try (var files = Files.list(out)) {
@@ -107,17 +108,22 @@ class CliRunnerTest {
     }
 
     @Test
-    void runLogHasOneLinePerStageThenTheSummaryLine() throws IOException {
+    void runLogRepeatsTheStageLogLinesThenTheSummaryLine(CapturedOutput output) throws IOException {
         mockRunner().run(args("--input=" + input, "--backlog=" + backlog, "--out=" + out));
 
-        var response = jsonMapper.readValue(Files.readString(out.resolve("result.json")), AnalysisResponse.class);
         var lines = Files.readAllLines(out.resolve("run-log.txt"));
-        var stages = response.meta().stages();
-        assertThat(lines).hasSize(stages.size() + 1);
-        for (int i = 0; i < stages.size(); i++) {
-            var stage = stages.get(i);
-            assertThat(lines.get(i)).isEqualTo(stage.stage() + " " + stage.detail() + " ms=" + stage.ms());
-        }
+        assertThat(lines)
+                .extracting(line -> line.split(" ")[0])
+                .containsExactly(
+                        "input.parsed",
+                        "backlog.parsed",
+                        "prompt.built",
+                        "ai.mock.hit",
+                        "validation.done",
+                        "analysis.done",
+                        "Wrote");
+        assertThat(lines.subList(0, 6))
+                .allSatisfy(line -> assertThat(output.getOut()).contains(line));
         assertThat(lines.getLast()).startsWith("Wrote " + out + " (2 stories, validation PASS, $0.0000, ");
     }
 
@@ -154,7 +160,7 @@ class CliRunnerTest {
         assertThat(fixture)
                 .isEqualTo(new MockFixture(
                         AnalysisPipeline.fixtureKey(TestData.DOCUMENT_TEXT, TestData.BACKLOG),
-                        "sample-9",
+                        TestData.DOCUMENT_NAME,
                         response.meta().generatedAt(),
                         "served-model",
                         "v1",
@@ -173,6 +179,28 @@ class CliRunnerTest {
         assertThat(runner.getExitCode()).isEqualTo(2);
         assertThat(output.getErr()).containsPattern("(?m)^ERROR invalid-request: .*--input");
         assertThat(out).doesNotExist();
+    }
+
+    @Test
+    void aMisspelledOptionIsAUsageErrorNamingIt(CapturedOutput output) {
+        var runner = mockRunner();
+
+        runner.run(args("--input=" + input, "--bcklog=" + backlog, "--out=" + out));
+
+        assertThat(runner.getExitCode()).isEqualTo(2);
+        assertThat(output.getErr()).contains("ERROR invalid-request: Unknown option --bcklog");
+        assertThat(out).doesNotExist();
+    }
+
+    @Test
+    void anUnwritableOutputDirectoryExitsOneAfterTheAnalysis(CapturedOutput output) throws IOException {
+        var blocked = Files.writeString(dir.resolve("blocked"), "a file where the output directory should go");
+        var runner = mockRunner();
+
+        runner.run(args("--input=" + input, "--out=" + blocked.resolve("run")));
+
+        assertThat(runner.getExitCode()).isEqualTo(1);
+        assertThat(output.getErr()).containsPattern("(?m)^ERROR internal-error: Cannot write to .*blocked");
     }
 
     @Test
@@ -301,14 +329,7 @@ class CliRunnerTest {
                 props);
         var renderer = new MarkdownRenderer();
         var catalog = new SampleCatalog(jsonMapper, props);
-        return new CliRunner(
-                pipeline,
-                reader,
-                parser,
-                renderer,
-                catalog,
-                jsonMapper,
-                new EvalRunner(pipeline, catalog, renderer, jsonMapper));
+        return new CliRunner(pipeline, renderer, jsonMapper, new EvalRunner(pipeline, catalog, renderer, jsonMapper));
     }
 
     private AppProperties props() {
