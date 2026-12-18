@@ -56,8 +56,8 @@ Exact commands, run from the repo root (both verified except where noted):
 # A) Preferred: Initializr generates pom + mvnw + .mvn/ (no JDK, no Docker)
 curl -s https://start.spring.io/starter.zip \
   -d type=maven-project -d bootVersion=4.2.1 -d javaVersion=25 \
-  -d groupId=dev.sattwik -d artifactId=backlog-assistant -d name=backlog-assistant \
-  -d packageName=dev.sattwik.backlog \
+  -d groupId=com.smartbacklog -d artifactId=smart-backlog-assistant -d name=smart-backlog-assistant \
+  -d packageName=com.smartbacklog \
   -d dependencies=web,validation,actuator,configuration-processor \
   -o /tmp/backend.zip && unzip -q /tmp/backend.zip -d backend && rm /tmp/backend.zip
 sed -i '' 's/apache-maven-3.10.2/apache-maven-3.10.3/g' backend/.mvn/wrapper/maven-wrapper.properties   # macOS sed
@@ -300,7 +300,7 @@ Don't bind `check` to `verify` by default. Reviewers running `docker compose up`
 ```
 
 ```
-dev.sattwik.backlog                 (root: BacklogAssistantApplication — main() picks web vs CLI)
+com.smartbacklog                    (root: SmartBacklogApplication — main() picks web vs CLI)
 ├── api        AnalyzeController, ApiErrors (@RestControllerAdvice), RequestIdFilter
 ├── cli        CliRunner (@Profile("cli"))
 ├── pipeline   BacklogPipeline (orchestrates: input -> prompt -> AI -> validate -> render), MarkdownRenderer
@@ -310,7 +310,7 @@ dev.sattwik.backlog                 (root: BacklogAssistantApplication — main(
 └── config     AppProperties (@ConfigurationProperties "backlog": ai-mode, model, max-input-chars)
 ```
 
-The group id `dev.sattwik` is a placeholder. Choose it in the SDD. `api` and `cli` are thin adapters over `pipeline`, and that's the "same pipeline" claim in D-04, visible in the package graph.
+The group id is `com.smartbacklog` (D-21). `api` and `cli` are thin adapters over `pipeline`, and that's the "same pipeline" claim in D-04, visible in the package graph.
 
 ---
 
