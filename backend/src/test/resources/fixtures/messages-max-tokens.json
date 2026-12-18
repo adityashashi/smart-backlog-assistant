@@ -1,0 +1,26 @@
+{
+  "id": "msg_test_truncated",
+  "type": "message",
+  "role": "assistant",
+  "model": "test-model",
+  "content": [
+    {
+      "type": "thinking",
+      "thinking": "",
+      "signature": "test-signature"
+    },
+    {
+      "type": "text",
+      "text": "{\"summary\":{\"overview\":\"The sprint adds a CSV export of the reading list with a ten-second performance target.\",\"keyRequirements\":[{\"id\":\"R1\",\"statement\":\"Users can export their reading list as CSV fr"
+    }
+  ],
+  "stop_reason": "max_tokens",
+  "stop_sequence": null,
+  "stop_details": null,
+  "usage": {
+    "input_tokens": 4210,
+    "output_tokens": 16000,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 2304
+  }
+}

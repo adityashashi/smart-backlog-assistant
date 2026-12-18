@@ -1,6 +1,7 @@
 package com.smartbacklog.config;
 
 import com.smartbacklog.ai.BacklogAiClient;
+import com.smartbacklog.ai.LiveBacklogAiClient;
 import com.smartbacklog.ai.MockBacklogAiClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,7 +33,7 @@ public class AiConfig {
     @Bean
     BacklogAiClient backlogAiClient(AppProperties props, JsonMapper jsonMapper) {
         if (resolveMode(props.ai()).equals("live")) {
-            throw new IllegalStateException("live client not wired"); // replaced by the live client in T-08
+            return LiveBacklogAiClient.fromEnv(props);
         }
         // Mock mode builds no SDK client at all, so it needs neither a key nor network access.
         return new MockBacklogAiClient(props, jsonMapper);
