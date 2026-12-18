@@ -43,7 +43,7 @@ public class AiConfig {
     String resolveMode(AppProperties.Ai ai) {
         var mode = ai.mode();
         if (mode.equals("mock")) {
-            log.info("ai.mode.resolved mode=mock reason=configured");
+            log.info("ai.mode.resolved mode=mock promptVersion={} reason=configured", ai.promptVersion());
             return "mock";
         }
         if (!mode.equals("auto") && !mode.equals("live")) {
@@ -51,13 +51,20 @@ public class AiConfig {
         }
         var key = env.get("ANTHROPIC_API_KEY");
         if (key != null && !key.isBlank()) {
-            log.info("ai.mode.resolved mode=live model={} effort={} reason=api-key-present", ai.model(), ai.effort());
+            log.info(
+                    "ai.mode.resolved mode=live model={} effort={} promptVersion={} reason=api-key-present",
+                    ai.model(),
+                    ai.effort(),
+                    ai.promptVersion());
             return "live";
         }
         if (mode.equals("live")) {
             throw new IllegalStateException("APP_AI_MODE=live requires ANTHROPIC_API_KEY");
         }
-        log.warn("ai.mode.resolved mode=mock reason=ANTHROPIC_API_KEY not set; serving recorded responses");
+        log.warn(
+                "ai.mode.resolved mode=mock promptVersion={} reason=ANTHROPIC_API_KEY not set; serving recorded"
+                        + " responses",
+                ai.promptVersion());
         return "mock";
     }
 }

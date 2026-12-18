@@ -170,6 +170,21 @@ BacklogResult result = response.content().stream()
 - `stop_reason: "refusal"` or `"max_tokens"` means the output may not match the schema. Check `stopReason()` **before** calling `.text()` (§6).
 - **Incompatible with citations** (400) and with prefill. So we cannot combine `output_config.format` with `citations: {enabled: true}` on the document block. Source traceability has to be a schema field instead, for example `sourceQuote` per story.
 
+### 4.1 Reordering the generated schema (verified against 3.24.0)
+
+The helper's schema lists properties alphabetically (SDD §17.2), so `LiveBacklogAiClient` rebuilds it in record
+component order. Each call was checked with `javap` on `anthropic-java-core-3.24.0.jar` (no sources jar is
+published to the cache; the class files name their Kotlin source):
+
+| Call | Class (source file) |
+|---|---|
+| `StructuredOutputConfig<T>.rawOutputConfig()` → `BetaOutputConfig` | `com.anthropic.models.beta.messages.StructuredOutputConfig` (`StructuredOutputConfig.kt`) |
+| `BetaOutputConfig.format()` → `Optional<BetaJsonOutputFormat>`; `toBuilder()`; `Builder.format(BetaJsonOutputFormat)` | `com.anthropic.models.beta.messages.BetaOutputConfig` (`BetaOutputConfig.kt`) |
+| `BetaJsonOutputFormat.builder().schema(Schema)`; `Schema.builder().additionalProperties(Map<String, ? extends JsonValue>)` | `com.anthropic.models.beta.messages.BetaJsonOutputFormat` and `$Schema$Builder` (`BetaJsonOutputFormat.kt`) |
+| `JsonValue.from(Object)`; `JsonObject.values()` → `Map<String, JsonValue>`; `JsonArray.values()` → `List<JsonValue>` | `com.anthropic.core.JsonValue`, `JsonObject`, `JsonArray` (`Values.kt`) |
+| `StructuredMessageCreateParams.Builder<T>.outputConfig(BetaOutputConfig)` (keeps the `T` binding) | `com.anthropic.models.beta.messages.StructuredMessageCreateParams$Builder` |
+| `BetaOutputConfig.Effort.LOW`, `MEDIUM`, `HIGH`, `XHIGH`, `MAX` (and `of(String)`, which accepts anything) | `BetaOutputConfig$Effort` (`BetaOutputConfig.kt`) |
+
 **Structured outputs vs. tool use with `strict: true`:**
 
 | | `output_config.format` (JSON outputs) | Tool + `strict: true` |
@@ -374,7 +389,7 @@ class ClaudeBacklogAnalyzerTest {
     @Test
     void parsesStructuredReply(WireMockRuntimeInfo wm) throws Exception {
         stubFor(post(urlPathEqualTo("/v1/messages"))          // beta and GA both POST /v1/messages
-            .willReturn(okJson(Files.readString(Path.of("src/test/resources/claude/structured-reply.json")))));
+            .willReturn(okJson(Files.readString(Path.of("src/test/resources/fixtures/structured-reply.json")))));
         AnthropicClient client = AnthropicOkHttpClient.builder()
             .baseUrl(wm.getHttpBaseUrl())
             .apiKey("sk-test-key")

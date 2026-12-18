@@ -23,7 +23,9 @@ class AiConfigTest {
     @Test
     void autoWithAKeyResolvesToLive(CapturedOutput output) {
         assertThat(WITH_KEY.resolveMode(props("auto").ai())).isEqualTo("live");
-        assertThat(output).contains("ai.mode.resolved mode=live model=test-model effort=medium reason=api-key-present");
+        assertThat(output)
+                .contains(
+                        "ai.mode.resolved mode=live model=test-model effort=medium promptVersion=v1 reason=api-key-present");
     }
 
     @Test
@@ -32,7 +34,8 @@ class AiConfigTest {
         assertThat(BLANK_KEY.resolveMode(props("auto").ai())).isEqualTo("mock");
         assertThat(output)
                 .contains("WARN")
-                .contains("ai.mode.resolved mode=mock reason=ANTHROPIC_API_KEY not set; serving recorded responses");
+                .contains("ai.mode.resolved mode=mock promptVersion=v1 reason=ANTHROPIC_API_KEY not set;"
+                        + " serving recorded responses");
     }
 
     @Test
@@ -54,7 +57,7 @@ class AiConfigTest {
     void mockIsMockWhateverTheKey(CapturedOutput output) {
         assertThat(WITH_KEY.resolveMode(props("mock").ai())).isEqualTo("mock");
         assertThat(WITHOUT_KEY.resolveMode(props("mock").ai())).isEqualTo("mock");
-        assertThat(output).contains("ai.mode.resolved mode=mock reason=configured");
+        assertThat(output).contains("ai.mode.resolved mode=mock promptVersion=v1 reason=configured");
     }
 
     @Test

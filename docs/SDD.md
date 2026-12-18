@@ -646,11 +646,11 @@ public record AiResponse(BacklogResult result, String model, boolean fallbackUse
 
 | `app.ai.mode` | `ANTHROPIC_API_KEY` | Result | Log |
 |---|---|---|---|
-| `auto` | set, non-blank | live | INFO `ai.mode.resolved mode=live model=… effort=… reason=api-key-present` |
-| `auto` | unset/blank | mock | WARN `ai.mode.resolved mode=mock reason=ANTHROPIC_API_KEY not set; serving recorded responses` |
+| `auto` | set, non-blank | live | INFO `ai.mode.resolved mode=live model=… effort=… promptVersion=… reason=api-key-present` |
+| `auto` | unset/blank | mock | WARN `ai.mode.resolved mode=mock promptVersion=… reason=ANTHROPIC_API_KEY not set; serving recorded responses` |
 | `live` | unset/blank | startup fails | `IllegalStateException("APP_AI_MODE=live requires ANTHROPIC_API_KEY")` |
 | `live` | set | live | INFO as above |
-| `mock` | any | mock | INFO `ai.mode.resolved mode=mock reason=configured` |
+| `mock` | any | mock | INFO `ai.mode.resolved mode=mock promptVersion=… reason=configured` |
 
 The key is read only to test presence (`System.getenv`); the SDK reads it itself through `fromEnv()`. In
 mock mode no `AnthropicClient` is built (01 §2). `AiConfig` exposes exactly one bean,
@@ -680,6 +680,13 @@ import com.anthropic.models.beta.messages.*;  // MessageCreateParams, Structured
                                               // StructuredOutputConfig, BetaOutputConfig, BetaStopReason,
                                               // BetaTextBlockParam, BetaCacheControlEphemeral
 
+StructuredOutputConfig<BacklogResult> outputType = StructuredOutputConfig.<BacklogResult>builder()
+    .effort(effort)                                              // BetaOutputConfig.Effort.MEDIUM by default
+    .format(BacklogResult.class)
+    .build();
+// The SDK emits properties alphabetically; rebuild the schema in record component order (§17.2, 01 §4.1).
+BetaOutputConfig ordered = inDeclarationOrder(outputType.rawOutputConfig());  // built once, in the constructor
+
 StructuredMessageCreateParams.Builder<BacklogResult> b = MessageCreateParams.builder()
     .model(props.ai().model())                                   // "claude-opus-5-5"
     .maxTokens(props.ai().maxTokens())                           // 16000L
@@ -687,10 +694,8 @@ StructuredMessageCreateParams.Builder<BacklogResult> b = MessageCreateParams.bui
         .text(req.systemPrompt())                                // byte-identical every call: cacheable
         .cacheControl(BetaCacheControlEphemeral.builder().build())   // one 5-minute breakpoint
         .build()))
-    .outputConfig(StructuredOutputConfig.<BacklogResult>builder()
-        .effort(effort)                                          // BetaOutputConfig.Effort.MEDIUM by default
-        .format(BacklogResult.class)
-        .build())
+    .outputConfig(outputType)                                    // binds the reply type to BacklogResult
+    .outputConfig(ordered)                                       // replaces the wire config; the binding stays
     .addUserMessage(req.userMessage());
 if (props.ai().fallbacksEnabled()) {
     b.fallbacksDefault().addBeta(AnthropicBeta.SERVER_SIDE_FALLBACK_2026_07_01);   // "fallbacks": "default"
@@ -701,7 +706,13 @@ StructuredMessage<BacklogResult> response = client.beta().messages().create(b.bu
 Never sent: `thinking` (Opus 5.5 thinks adaptively; disabled is a 400), `temperature`/`top_p`/`top_k` (400
 on API version 2026-10-21), prefill, tools, `tool_choice`, citations (incompatible with structured
 outputs). Effort mapping from `app.ai.effort`: `low|medium|high|xhigh|max` →
-`BetaOutputConfig.Effort.LOW|MEDIUM|HIGH|XHIGH|MAX`; any other value fails startup.
+`BetaOutputConfig.Effort.LOW|MEDIUM|HIGH|XHIGH|MAX` through a `switch` (not `Effort.of`, which accepts any
+string); any other value fails startup.
+
+`inDeclarationOrder` reads the generated format as a `JsonObject` (`JsonValue.from(config.format())`), walks
+it, reorders each object's `properties` and `required` to the matching record's component order, and wraps
+the result in `BetaJsonOutputFormat.Schema.builder().additionalProperties(...)`, then
+`config.toBuilder().format(...)`. Every call is checked against SDK 3.24.0 in 01 §4.1.
 
 **UNVERIFIED and fallbacks:**
 - `systemOfBetaTextBlockParams` being callable before `outputConfig(...)` and the builder being mutable
@@ -1375,8 +1386,9 @@ All automated tests run offline (no key, no network). `./mvnw verify` and `npm t
 
 ### §14.2 Fixtures
 
-`backend/src/test/resources/claude/` holds Messages API JSON bodies (`success.json`, `refusal.json`,
-`max-tokens.json`, `invalid-schema.json`, `error-429.json`, `error-500.json`). `success.json` embeds a
+`backend/src/test/resources/fixtures/` holds Messages API JSON bodies (`messages-success.json`,
+`messages-refusal.json`, `messages-max-tokens.json`, `messages-invalid-schema.json`, `error-400.json`,
+`error-401.json`, `error-429.json`, `error-500.json`). `messages-success.json` embeds a
 `BacklogResult` whose ids and quotes match a small test document so validation is exercised end to end.
 
 ### §14.3 Eval harness (B3)

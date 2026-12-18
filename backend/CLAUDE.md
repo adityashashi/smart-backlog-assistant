@@ -63,7 +63,7 @@ durations, token counts, slugs, sanitized file names, the first 8 hex of the doc
   unit tests with no Spring context.
 - `LiveBacklogAiClient`: `@WireMockTest` (`wiremock-standalone`), client built with
   `.baseUrl(wm.getHttpBaseUrl()).apiKey("sk-test-key").maxRetries(0)`; canned bodies in
-  `src/test/resources/claude/`. OkHttp 5 / `mockwebserver3` clash with the SDK's OkHttp 4.12: leave them out.
+  `src/test/resources/fixtures/`. OkHttp 5 / `mockwebserver3` clash with the SDK's OkHttp 4.12: leave them out.
 - Web slice: `@WebMvcTest` + `MockMvcTester` + `@MockitoBean AnalysisPipeline`.
 - Every test runs offline with no key: pin `app.ai.mode=mock` for any Spring context test.
 - Log assertions use Spring's `OutputCaptureExtension` and assert that a known sentence of the test document is absent.

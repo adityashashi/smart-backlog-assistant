@@ -13,10 +13,14 @@ import static com.github.tomakehurst.wiremock.client.WireMock.verify;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.anthropic.client.AnthropicClient;
 import com.anthropic.client.okhttp.AnthropicOkHttpClient;
+import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
+import com.github.tomakehurst.wiremock.http.Fault;
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
 import com.smartbacklog.TestData;
@@ -29,10 +33,14 @@ import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.util.unit.DataSize;
@@ -61,7 +69,7 @@ class LiveBacklogAiClientTest {
     }
 
     @Test
-    void parsesTheStructuredReplyAndSendsTheFixedRequestShape() {
+    void parsesTheStructuredReplyAndSendsTheFixedRequestShape(CapturedOutput output) {
         stub(200, "messages-success.json");
 
         var response = client(true).analyze(REQUEST);
@@ -91,6 +99,10 @@ class LiveBacklogAiClientTest {
         assertThat(body.get("messages").size())
                 .as("one user turn, no assistant prefill")
                 .isEqualTo(1);
+        assertThat(output)
+                .contains("ai.call.done")
+                .doesNotContain(REQUEST.userMessage())
+                .doesNotContain(REQUEST.systemPrompt());
     }
 
     @Test
@@ -198,6 +210,41 @@ class LiveBacklogAiClientTest {
         assertThat(failure().type()).isEqualTo(ProblemType.AI_OUTPUT_INVALID);
     }
 
+    // The SDD §7.4 rows not covered above; the body is irrelevant, the SDK picks the exception by status.
+    static Stream<Arguments> otherFailures() {
+        return Stream.of(
+                arguments("403", error(403), ProblemType.AI_AUTH_FAILED),
+                arguments("404", error(404), ProblemType.AI_REQUEST_REJECTED),
+                arguments("422", error(422), ProblemType.AI_REQUEST_REJECTED),
+                arguments("413", error(413), ProblemType.INPUT_TOO_LARGE),
+                arguments(
+                        "connection reset",
+                        aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER),
+                        ProblemType.AI_UNAVAILABLE));
+    }
+
+    @ParameterizedTest(name = "{0} -> {2}")
+    @MethodSource("otherFailures")
+    void mapsTheRemainingFailuresPerTheSddTable(String label, ResponseDefinitionBuilder reply, ProblemType expected) {
+        stubFor(post(urlPathEqualTo("/v1/messages")).willReturn(reply));
+
+        assertThat(failure().type()).isEqualTo(expected);
+    }
+
+    @Test
+    void anUnexpectedRuntimeExceptionBecomesOutputInvalidAndLogsOnlyItsClass(CapturedOutput output) {
+        var sdk = mock(AnthropicClient.class);
+        when(sdk.beta()).thenThrow(new IllegalArgumentException("{\"overview\":\"model text\"}"));
+
+        var e = catchThrowableOfType(
+                AppException.class, () -> new LiveBacklogAiClient(sdk, props("medium", true)).analyze(REQUEST));
+
+        assertThat(e.type()).isEqualTo(ProblemType.AI_OUTPUT_INVALID);
+        assertThat(output)
+                .contains("ai.call.failed type=ai-output-invalid exception=IllegalArgumentException")
+                .doesNotContain("model text");
+    }
+
     @Test
     void slowReplyBeyondTheTimeoutBecomesAiTimeout() {
         stubFor(post(urlPathEqualTo("/v1/messages"))
@@ -253,6 +300,13 @@ class LiveBacklogAiClientTest {
                 "live", "test-model", effort, 16000, Duration.ofSeconds(1), 0, fallbacks, "v1", price);
         var limits = new AppProperties.Limits(DataSize.ofMegabytes(5), DataSize.ofMegabytes(1), 150_000, 200);
         return new AppProperties(ai, limits, "samples");
+    }
+
+    static ResponseDefinitionBuilder error(int status) {
+        return aResponse()
+                .withStatus(status)
+                .withHeader("Content-Type", "application/json")
+                .withBody(fixture("error-400.json"));
     }
 
     static void stub(int status, String fixture) {

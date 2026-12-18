@@ -12,16 +12,49 @@ import com.smartbacklog.model.Backlog;
 import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigDecimal;
+import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.HexFormat;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.util.unit.DataSize;
 
 class PromptBuilderTest {
 
+    // Released prompts are immutable (SDD §8.4): a hash pin turns an in-place edit into a failing build.
+    private static final Map<String, String> PROMPT_SHA256 = Map.of(
+            "system-v0.txt", "2b841470ba99dfa2655d4539927e6a35cc0959f383b4a2284f8891ac7e273822",
+            "system-v1.txt", "f97f7da10999fd11726c8e85a027f605a10978c619f3144b1e9361c20dca9a83",
+            "user-v0.txt", "2e9e52d2b5467234e167e31b93935800c2bd8b8812b6b4c1f6cc952ee07101dc",
+            "user-v1.txt", "2e9e52d2b5467234e167e31b93935800c2bd8b8812b6b4c1f6cc952ee07101dc");
+
     private final PromptBuilder builder = new PromptBuilder(props("v1"));
+
+    @Test
+    void releasedPromptFilesMatchTheirPinnedHashes() throws IOException, URISyntaxException, NoSuchAlgorithmException {
+        var dir = Path.of(PromptBuilderTest.class.getResource("/prompts").toURI());
+        var actual = new HashMap<String, String>();
+        try (var files = Files.newDirectoryStream(dir, "*.txt")) {
+            for (var file : files) {
+                var digest = MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(file));
+                actual.put(file.getFileName().toString(), HexFormat.of().formatHex(digest));
+            }
+        }
+
+        assertThat(actual)
+                .as("Released prompt files are immutable (SDD §8.4). Revert the edit and put the change in a new"
+                        + " system-vN+1.txt/user-vN+1.txt plus a docs/PROMPTS.md iteration-log row"
+                        + " (prompt-iteration skill); then pin the new file's SHA-256 in PROMPT_SHA256.")
+                .isEqualTo(PROMPT_SHA256);
+    }
 
     @Test
     void systemPromptV1IsTheGroundedPromptWithoutPlaceholders() throws IOException {

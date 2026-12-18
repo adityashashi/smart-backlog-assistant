@@ -103,6 +103,15 @@ public final class LiveBacklogAiClient implements BacklogAiClient, DisposableBea
                     service == null ? "-" : service.requestId().orElse("-"),
                     millisSince(start));
             throw mapped;
+        } catch (RuntimeException e) {
+            // The SDK's lazy parse can surface as a non-SDK exception (e.g. a Jackson error) whose message may
+            // carry model JSON, so log the class only and report it as invalid output.
+            log.error(
+                    "ai.call.failed type={} exception={} status=- anthropicRequestId=- ms={}",
+                    AI_OUTPUT_INVALID.slug(),
+                    e.getClass().getSimpleName(),
+                    millisSince(start));
+            throw new AppException(AI_OUTPUT_INVALID, "The reply could not be parsed.");
         }
     }
 
@@ -205,12 +214,17 @@ public final class LiveBacklogAiClient implements BacklogAiClient, DisposableBea
                 .orElse(null);
     }
 
+    // Named constants, not Effort.of(value), which accepts any string: a typo must fail startup, not every request.
     private static BetaOutputConfig.Effort effort(String value) {
-        // Effort.of accepts any string, so check here: a typo must fail startup, not every request with a 400.
-        if (!List.of("low", "medium", "high", "xhigh", "max").contains(value)) {
-            throw new IllegalStateException("app.ai.effort must be one of low|medium|high|xhigh|max, got " + value);
-        }
-        return BetaOutputConfig.Effort.of(value);
+        return switch (value) {
+            case "low" -> BetaOutputConfig.Effort.LOW;
+            case "medium" -> BetaOutputConfig.Effort.MEDIUM;
+            case "high" -> BetaOutputConfig.Effort.HIGH;
+            case "xhigh" -> BetaOutputConfig.Effort.XHIGH;
+            case "max" -> BetaOutputConfig.Effort.MAX;
+            default ->
+                throw new IllegalStateException("app.ai.effort must be one of low|medium|high|xhigh|max, got " + value);
+        };
     }
 
     /**

@@ -2,7 +2,7 @@
   "id": "msg_01TestStructured",
   "type": "message",
   "role": "assistant",
-  "model": "claude-opus-5-5",
+  "model": "test-model",
   "content": [
     { "type": "thinking", "thinking": "", "signature": "test-signature" },
     {

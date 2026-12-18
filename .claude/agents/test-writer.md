@@ -17,7 +17,7 @@ exist yet. You create and edit only test files and test resources: `backend/src/
    - Pure Java logic (`input`, `validation`, `render`, `PromptBuilder`, `CostEstimator`, `eval`): JUnit 6 +
      AssertJ, no Spring context.
    - The live Claude client: `@WireMockTest` with the SDK client pointed at `wm.getHttpBaseUrl()`, `apiKey("sk-test-key")`,
-     `maxRetries(0)`, canned bodies in `backend/src/test/resources/claude/`; assert request JSON paths and mapped slugs.
+     `maxRetries(0)`, canned bodies in `backend/src/test/resources/fixtures/`; assert request JSON paths and mapped slugs.
    - REST: `@WebMvcTest` (`org.springframework.boot.webmvc.test.autoconfigure`) + `MockMvcTester` +
      `@MockitoBean AnalysisPipeline`; assert status, ProblemDetail `type`, `requestId`.
    - Log content: `OutputCaptureExtension`; assert the event line and that a known document sentence is absent.

@@ -76,6 +76,18 @@ class MockBacklogAiClientTest {
     }
 
     @Test
+    void aDuplicateKeyFailsConstructionNamingBothFiles() throws IOException {
+        writeFixture("generic.json", "generic", generic());
+        writeFixture("sample-1.json", SAMPLE_KEY, TestData.RESULT);
+        writeFixture("sample-1-copy.json", SAMPLE_KEY, TestData.RESULT);
+
+        assertThatIllegalStateException()
+                .isThrownBy(this::client)
+                .withMessageContaining("sample-1.json")
+                .withMessageContaining("sample-1-copy.json");
+    }
+
+    @Test
     void theShippedGenericFixtureIsACompletePlaceholderResult() throws IOException {
         var repoSamples = props(""); // empty = the repo's samples/ directory
         var file = Path.of(repoSamples.samplesDir(), "mock-responses", "generic.json");

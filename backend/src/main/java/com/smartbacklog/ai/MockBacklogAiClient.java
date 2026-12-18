@@ -36,7 +36,13 @@ public class MockBacklogAiClient implements BacklogAiClient {
         try (var files = Files.newDirectoryStream(dir, "*.json")) {
             for (var file : files) {
                 var fixture = read(file, jsonMapper);
-                recordings.put(fixture.key(), new Recording(file.getFileName().toString(), fixture.result()));
+                var name = file.getFileName().toString();
+                var previous = recordings.put(fixture.key(), new Recording(name, fixture.result()));
+                // Directory order is unspecified, so a duplicate key would replay either file at random.
+                if (previous != null) {
+                    throw new IllegalStateException(
+                            "mock fixtures " + previous.fileName() + " and " + name + " share key " + fixture.key());
+                }
             }
         } catch (IOException e) {
             throw new UncheckedIOException("cannot list mock fixtures in " + dir, e);
