@@ -1,0 +1,64 @@
+{
+  "key": "generic",
+  "sample": "",
+  "recordedAt": "2026-12-19T00:00:00Z",
+  "recordedModel": "hand-written",
+  "recordedPromptVersion": "v1",
+  "result": {
+    "summary": {
+      "overview": "Mock mode: no recorded response matches this input, so this is a generic placeholder result. Set ANTHROPIC_API_KEY to analyse your own document.",
+      "keyRequirements": [
+        {
+          "id": "R1",
+          "statement": "A real analysis of this document needs the live model.",
+          "sourceQuote": "this placeholder quote does not come from your document",
+          "kind": "FUNCTIONAL"
+        }
+      ],
+      "outOfScope": []
+    },
+    "stories": [
+      {
+        "id": "S1",
+        "title": "Analyse my own document with the live model",
+        "role": "reviewer trying the assistant",
+        "goal": "to run the analysis on my own document",
+        "benefit": "the stories reflect my source instead of a placeholder",
+        "description": "Mock mode replays recorded responses only for inputs it has a recording for; every other input gets this placeholder.",
+        "acceptanceCriteria": [
+          {
+            "given": "ANTHROPIC_API_KEY is set and the mode is auto",
+            "when": "the application starts",
+            "then": "the startup log reports mode=live"
+          },
+          {
+            "given": "no API key is set",
+            "when": "a document without a recording is analysed",
+            "then": "this generic placeholder result is returned and its quote is flagged as not found"
+          }
+        ],
+        "priority": "SHOULD",
+        "priorityRationale": "No explicit priority signal in source",
+        "category": "INFRA",
+        "estimate": "XS",
+        "sourceRefs": ["R1"],
+        "relatedBacklogIds": []
+      }
+    ],
+    "backlogAnalysis": {
+      "duplicates": [],
+      "conflicts": [],
+      "gaps": [],
+      "itemsToUpdate": []
+    },
+    "openQuestions": [
+      {
+        "id": "Q1",
+        "question": "Which document should be analysed once an API key is available?",
+        "sourceQuote": "this placeholder quote does not come from your document",
+        "storyIds": ["S1"]
+      }
+    ],
+    "assumptions": []
+  }
+}
