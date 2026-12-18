@@ -94,7 +94,7 @@ types: the classes those tasks implement exist as stubs whose methods throw `Uns
 
 ## T-02: Input processing: documents and backlog
 
-- [ ] Status
+- [x] Status
 
 **Depends on:** T-01
 **SDD:** §4.1, §4.4, §5.1 (samples), §6 · **Req:** FR-01, FR-02, FR-03, NFR-06
@@ -120,7 +120,7 @@ types: the classes those tasks implement exist as stubs whose methods throw `Uns
 
 ## T-03: Output validation (grounding, integrity, caps, injection)
 
-- [ ] Status
+- [x] Status
 
 **Depends on:** T-01 (contracts; `SourceDocument` exists from T-01)
 **SDD:** §9, §10.1 · **Req:** FR-05, FR-11, FR-12, FR-19
@@ -146,7 +146,7 @@ types: the classes those tasks implement exist as stubs whose methods throw `Uns
 
 ## T-04: Prompt builder and system prompt v1
 
-- [ ] Status
+- [x] Status
 
 **Depends on:** T-01 (`canonicalJson`, `SourceDocument`, `RenderedPrompt` exist from T-01)
 **SDD:** §8.1, §8.2, §8.4 · **Req:** FR-10, NFR-06
@@ -170,7 +170,7 @@ types: the classes those tasks implement exist as stubs whose methods throw `Uns
 
 ## T-05: Mock AI client and fixture store
 
-- [ ] Status
+- [x] Status
 
 **Depends on:** T-01
 **SDD:** §7.1, §7.2 (mock branch), §7.5 · **Req:** FR-16, NFR-01, NFR-07
@@ -237,7 +237,7 @@ types: the classes those tasks implement exist as stubs whose methods throw `Uns
 
 ## T-08: Live Claude client
 
-- [ ] Status
+- [x] Status
 
 **Depends on:** T-05 (only for `config/AiConfig.java`; built and tested against WireMock, no live call)
 **SDD:** §4.2 (UNVERIFIED items), §7.2 (live branch), §7.3, §7.4, §14.1 (AI adapter row), §14.2 · **Req:** FR-09, NFR-02, NFR-08
