@@ -339,6 +339,7 @@ class AnalyzeControllerTest {
                 12,
                 3,
                 "generic.json",
+                null,
                 new InputInfo(TestData.DOCUMENT_NAME, "markdown", 412, null, 2, "9b1e04aa"),
                 List.of(),
                 "2026-12-19T10:12:03Z");

@@ -315,6 +315,7 @@ public record RunMeta(
     long latencyMs,               // whole pipeline
     long aiLatencyMs,             // the model call (or fixture load) only
     String mockFixture,           // mock: fixture file name, e.g. "sample-1.json" or "generic.json"; live: null
+    String fixtureKey,            // §7.5 key of this input (64 hex), both modes; the CLI records fixtures with it
     InputInfo input,
     List<StageTiming> stages,
     String generatedAt) {}        // ISO-8601 UTC instant
@@ -385,6 +386,7 @@ Example (abbreviated: requirements R2–R7, other stories and questions omitted)
     "fallbackUsed": false, "promptVersion": "v1", "effort": "medium", "stopReason": "end_turn",
     "usage": {"inputTokens": 4210, "outputTokens": 5876, "cacheCreationInputTokens": 0, "cacheReadInputTokens": 2304},
     "estimatedCostUsd": 0.1348, "latencyMs": 41877, "aiLatencyMs": 41790, "mockFixture": null,
+    "fixtureKey": "4be1c0d2…",
     "input": {"documentName": "01-pocketly-sprint-planning.md", "format": "markdown", "chars": 3012, "pages": null,
               "backlogItems": 8, "documentSha256": "9b1e…"},
     "stages": [{"stage": "parse_input", "ms": 3, "detail": "format=markdown chars=3012"},
@@ -796,7 +798,7 @@ never prompt or document text.
 **Fixture key.** `fixtureKey = sha256Hex(documentText + "\n\u0000\n" + canonicalBacklogJson)`, where
 `documentText` is the §6.2 output and `canonicalBacklogJson` is `BacklogParser.canonicalJson(backlog)`
 (for no backlog: the canonical JSON of `Backlog.EMPTY`). UTF-8, lowercase hex. Computed by
-`AnalysisPipeline.fixtureKey(documentText, backlog)`, which the CLI also calls to write `mock-fixture.json`. The file name, prompt
+`AnalysisPipeline.fixtureKey(documentText, backlog)` and returned as `meta.fixtureKey`, which the CLI uses to write `mock-fixture.json`. The file name, prompt
 version and model are not part of the key, so a sample matches whether uploaded, pasted, picked in the UI or
 run by the CLI, and recorded fixtures survive prompt changes.
 

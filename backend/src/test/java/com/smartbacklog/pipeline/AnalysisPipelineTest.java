@@ -23,6 +23,7 @@ import com.smartbacklog.model.BacklogResult;
 import com.smartbacklog.model.InputInfo;
 import com.smartbacklog.model.MockFixture;
 import com.smartbacklog.model.ProblemType;
+import com.smartbacklog.model.RunMeta;
 import com.smartbacklog.model.StageTiming;
 import com.smartbacklog.model.TokenUsage;
 import com.smartbacklog.validation.ResultValidator;
@@ -74,7 +75,7 @@ class AnalysisPipelineTest {
         writeFixture("generic.json", "generic", generic);
         writeFixture(
                 SAMPLE_FIXTURE, AnalysisPipeline.fixtureKey(TestData.DOCUMENT_TEXT, TestData.BACKLOG), TestData.RESULT);
-        MDC.put("requestId", REQUEST_ID);
+        MDC.put(RunMeta.MDC_REQUEST_ID, REQUEST_ID);
     }
 
     @AfterEach
@@ -103,6 +104,7 @@ class AnalysisPipelineTest {
         assertThat(meta.aiLatencyMs()).isNotNegative();
         assertThat(meta.latencyMs()).isGreaterThanOrEqualTo(meta.aiLatencyMs());
         assertThat(meta.mockFixture()).isEqualTo(SAMPLE_FIXTURE);
+        assertThat(meta.fixtureKey()).isEqualTo(AnalysisPipeline.fixtureKey(TestData.DOCUMENT_TEXT, TestData.BACKLOG));
         assertThat(meta.input())
                 .isEqualTo(new InputInfo(
                         TestData.DOCUMENT_NAME,
@@ -175,7 +177,7 @@ class AnalysisPipelineTest {
                                     + " totalMs=" + meta.latencyMs());
             assertThat(appender.list).allSatisfy(event -> {
                 assertThat(event.getLevel()).isEqualTo(Level.INFO);
-                assertThat(event.getMDCPropertyMap()).containsEntry("requestId", REQUEST_ID);
+                assertThat(event.getMDCPropertyMap()).containsEntry(RunMeta.MDC_REQUEST_ID, REQUEST_ID);
             });
         } finally {
             logger.detachAppender(appender);

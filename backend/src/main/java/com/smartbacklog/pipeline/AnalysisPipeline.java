@@ -99,7 +99,7 @@ public class AnalysisPipeline {
         stages.endAndLog("validate", "validation.done", validationDetail(result, validation));
 
         var cost = costEstimator.estimate(usage);
-        long totalMs = millisSince(started);
+        long totalMs = StageTiming.millisSince(started);
         var analysis = result.backlogAnalysis();
         log.info(
                 "analysis.done stories={} duplicates={} conflicts={} gaps={} openQuestions={} costUsd={} totalMs={}",
@@ -120,7 +120,7 @@ public class AnalysisPipeline {
                 sha);
         var meta = new RunMeta(
                 // Set by RequestIdFilter or the CLI, so meta, logs and any ProblemDetail share one id (SDD §11.2).
-                MDC.get("requestId"),
+                MDC.get(RunMeta.MDC_REQUEST_ID),
                 ai.mode(),
                 response.model(),
                 response.fallbackUsed(),
@@ -132,6 +132,7 @@ public class AnalysisPipeline {
                 totalMs,
                 aiMs,
                 response.mockFixture(),
+                request.fixtureKey(),
                 info,
                 stages.timings(),
                 Instant.now().truncatedTo(ChronoUnit.SECONDS).toString());
@@ -139,7 +140,7 @@ public class AnalysisPipeline {
     }
 
     /**
-     * SHA-256 of the normalized text and the canonical backlog (SDD §7.5); the CLI reuses it to record fixtures. The
+     * SHA-256 of the normalized text and the canonical backlog (SDD §7.5), also returned as {@code meta.fixtureKey}. The
      * file name, prompt version and model stay out, so a sample matches by any route and survives prompt changes.
      */
     public static String fixtureKey(String documentText, Backlog backlog) {
@@ -168,10 +169,6 @@ public class AnalysisPipeline {
         }
     }
 
-    private static long millisSince(long startNanos) {
-        return (System.nanoTime() - startNanos) / 1_000_000;
-    }
-
     /**
      * Back-to-back stage timings of one run. A detail holds counts only and doubles as the log line, so the UI and
      * {@code run-log.txt} show the same process the logs do (SDD §11.1).
@@ -181,7 +178,7 @@ public class AnalysisPipeline {
         private long start = System.nanoTime();
 
         long end(String stage, String detail) {
-            long ms = millisSince(start);
+            long ms = StageTiming.millisSince(start);
             timings.add(new StageTiming(stage, ms, detail));
             start = System.nanoTime();
             return ms;
