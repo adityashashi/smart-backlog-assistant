@@ -1071,7 +1071,8 @@ Status:
 - Else tokens = split on `[^\p{L}\p{N}]+`. If the quote has fewer than 3 tokens → `NOT_FOUND`, score 0.
 - Else slide a window of the quote's token count over the document tokens; score = best Jaccard of the token
   sets. Score ≥ **0.85** (constant `FUZZY_THRESHOLD`) → `FUZZY`; below → `NOT_FOUND`. Score is rounded to 2
-  decimals.
+  decimals *before* the threshold comparison, so status and reported score agree (one changed word in a
+  12-word quote scores 11/13 = 0.846 → 0.85 → `FUZZY`). A quote that is blank after step 7 is `NOT_FOUND`.
 
 API: `new QuoteMatcher(documentText)` normalizes the document once; `match(quote) → QuoteMatcher.Match(QuoteStatus
 status, double score)`; `static norm(String)` is steps 1–6 (reused by §9.6).
@@ -1089,7 +1090,8 @@ statuses over requirement quotes only; `quoteChecks` lists every checked quote w
 | `openQuestions[].storyIds`, `assumptions[].storyIds` | story ids | `story` |
 | `gaps[].relatedIds` | union of all three | `any` |
 
-Each miss adds an `UnknownReference(path, id, expected)` and one `UNKNOWN_REFERENCE` warning. Nothing is
+Each miss adds an `UnknownReference(path, id, expected)` and one `UNKNOWN_REFERENCE` warning. Paths start at the
+result root, e.g. `backlogAnalysis.duplicates[0].backlogId`, `stories[1].sourceRefs`. Nothing is
 removed; the UI and Markdown show the flag next to the id.
 
 ### §9.4 Unsupported stories and duplicate ids
@@ -1124,7 +1126,10 @@ sourceQuote)` contains `norm(phrase)` for at least one phrase. Suspected and not
 
 Rules: model strings are written as-is except `|` → `\|` and newlines → space inside table cells; no
 emojis; sections with nothing to show print `_None._`; a story in `unsupportedStoryIds` gets
-`**Warning: unsupported by verified quotes.**` under its heading; an unknown id is suffixed ` (unknown id)`.
+`**Warning: unsupported by verified quotes.**` under its heading; an unknown id is suffixed ` (unknown id)`
+(matched by id, as the UI does). Lines the example does not show: conflict `- {description} (requirements: …;
+backlog: …)`, gap `- {description} (related: …)`, assumption `- {statement} (stories: …)`, warning
+`- {code} at {path}: {message}`; an empty id list prints `none`. Numbers use `Locale.ROOT`.
 
 ```markdown
 # Backlog increment: 01-pocketly-sprint-planning.md
