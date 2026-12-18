@@ -4,7 +4,7 @@
 #   1. any access to .env / .env.* files (.env.example is allowed: it holds variable names only)
 #   2. content or commands carrying something that looks like a real Anthropic key (sk-ant-...)
 #   3. curl/wget piped into a shell
-#   4. git push (the human pushes; agents commit locally only)
+#   4. force pushes (plain pushes are allowed: the user asked for every commit to be pushed)
 # Needs jq. Without it, falls back to coarse raw-text checks rather than failing open.
 set -euo pipefail
 set -f # command tokens are split below; no globbing
@@ -21,9 +21,9 @@ ENV_MSG="env files hold secrets and are off-limits to agents. Variable names liv
 SECRET_RE='sk-ant-[A-Za-z0-9_-]{20,}'
 SECRET_MSG="content looks like a real Anthropic API key. Keys come only from the environment; use a placeholder such as 'sk-test-key' in tests."
 PIPE_RE='(curl|wget)[^|;&]*\|[[:space:]]*(sudo[[:space:]]+)?(ba|z|da|k)?sh([[:space:]]|$)'
-# `git push`, also with options before the subcommand (git -C dir push). `git commit -m "push"` does not match.
-PUSH_RE='(^|[;&|(`]|\$\()[[:space:]]*git([[:space:]]+(-C[[:space:]]+[^[:space:]]+|-[^[:space:]]+))*[[:space:]]+push([[:space:]]|$)'
-PUSH_MSG="agents never push. Commit locally; the user reviews and pushes."
+# Force pushes only (the user authorised plain pushes), also with options before the subcommand.
+PUSH_RE='(^|[;&|(`]|\$\()[[:space:]]*git([[:space:]]+(-C[[:space:]]+[^[:space:]]+|-[^[:space:]]+))*[[:space:]]+push([[:space:]]+[^;&|]*)?[[:space:]](-f|--force|--force-with-lease)([[:space:]=]|$)'
+PUSH_MSG="force pushes rewrite shared history and are not allowed. Push normally."
 
 # Is $1 a real env file? (.env, .env.local, .env.production ... but not .env.example)
 is_env_path() {
@@ -38,7 +38,7 @@ if ! command -v jq >/dev/null 2>&1; then
     block "$ENV_MSG"
   fi
   printf '%s' "$INPUT" | grep -qE "$SECRET_RE" && block "$SECRET_MSG"
-  printf '%s' "$INPUT" | grep -qE '"command"[[:space:]]*:[[:space:]]*"[^"]*git[[:space:]]+push' && block "$PUSH_MSG"
+  printf '%s' "$INPUT" | grep -qE '"command"[[:space:]]*:[[:space:]]*"[^"]*git[[:space:]]+push[^"]*[[:space:]](-f|--force)' && block "$PUSH_MSG"
   exit 0
 fi
 

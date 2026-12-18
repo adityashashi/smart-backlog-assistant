@@ -27,7 +27,6 @@
       "Bash(git commit *)"
     ],
     "deny": [
-      "Bash(git push*)",
       "Read(**/.env)",
       "Read(**/.env.local)",
       "Read(**/.env.*.local)",
