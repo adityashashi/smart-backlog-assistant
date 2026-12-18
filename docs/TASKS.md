@@ -105,14 +105,14 @@ types: the classes those tasks implement exist as stubs whose methods throw `Uns
 - `backend/src/test/java/com/smartbacklog/input/{DocumentReaderTest,TextNormalizerTest,BacklogParserTest,SampleCatalogTest}.java`
 
 **Acceptance criteria:**
-- [ ] `.md`/`.markdown`/`.txt`/`.pdf` accepted per SDD §6.1; test: `.pdf` without `%PDF-` → `unsupported-file-type`; `.txt` starting with `%PDF-` → `unsupported-file-type`; invalid UTF-8 → `unsupported-file-type`; `.docx` → `unsupported-file-type`.
-- [ ] Normalization follows SDD §6.2 exactly; test covers BOM, CRLF, control chars, trailing spaces, 4 blank lines → 2.
-- [ ] PDF: test builds a 2-page text PDF with PDFBox in the test and extracts both pages' text with `pages=2`; a blank-page PDF → `unreadable-pdf`; random bytes with a `%PDF-` header → `unreadable-pdf`.
-- [ ] Blank text and zero-byte files → `empty-document`; text over `max-document-chars` → `input-too-large` whose detail states both numbers; nothing is ever truncated.
-- [ ] `BacklogParser`: test covers bare array, object root, defaults, unknown fields ignored, missing `id`/`title`, duplicate id (detail names it), invalid JSON (detail has line and column, no content), > 200 items → `input-too-large`, oversize bytes → `input-too-large`, absent backlog → `Backlog.EMPTY`.
-- [ ] `canonicalJson` of the same backlog parsed twice is byte-identical (extends T-01's determinism test).
-- [ ] `SampleCatalog` lists the three rubric headers sorted by id and resolves their input/backlog paths under `app.samples-dir`; unknown id → `sample-not-found` (test with the real `samples/rubrics/`; moved from T-07).
-- [ ] The real sample files parse: test loads `../samples/inputs/*` and `../samples/backlogs/*` (skipped with a clear message if the scaffold has not added them yet).
+- [x] `.md`/`.markdown`/`.txt`/`.pdf` accepted per SDD §6.1; test: `.pdf` without `%PDF-` → `unsupported-file-type`; `.txt` starting with `%PDF-` → `unsupported-file-type`; invalid UTF-8 → `unsupported-file-type`; `.docx` → `unsupported-file-type`.
+- [x] Normalization follows SDD §6.2 exactly; test covers BOM, CRLF, control chars, trailing spaces, 4 blank lines → 2.
+- [x] PDF: test builds a 2-page text PDF with PDFBox in the test and extracts both pages' text with `pages=2`; a blank-page PDF → `unreadable-pdf`; random bytes with a `%PDF-` header → `unreadable-pdf`.
+- [x] Blank text and zero-byte files → `empty-document`; text over `max-document-chars` → `input-too-large` whose detail states both numbers; nothing is ever truncated.
+- [x] `BacklogParser`: test covers bare array, object root, defaults, unknown fields ignored, missing `id`/`title`, duplicate id (detail names it), invalid JSON (detail has line and column, no content), > 200 items → `input-too-large`, oversize bytes → `input-too-large`, absent backlog → `Backlog.EMPTY`.
+- [x] `canonicalJson` of the same backlog parsed twice is byte-identical (extends T-01's determinism test).
+- [x] `SampleCatalog` lists the three rubric headers sorted by id and resolves their input/backlog paths under `app.samples-dir`; unknown id → `sample-not-found` (test with the real `samples/rubrics/`; moved from T-07).
+- [x] The real sample files parse: test loads `../samples/inputs/*` and `../samples/backlogs/*` (skipped with a clear message if the scaffold has not added them yet).
 
 **Notes:**
 
@@ -132,13 +132,13 @@ types: the classes those tasks implement exist as stubs whose methods throw `Uns
 - `backend/src/test/resources/render/expected-stories.md` (golden file)
 
 **Acceptance criteria:**
-- [ ] `QuoteMatcher` implements the 7 normalization steps and statuses of SDD §9.2; tests: curly quotes vs straight, `**Priya:**` bold markers, a hyphen line break, a quote with one changed word in 12 → `FUZZY`, a fabricated quote → `NOT_FOUND`, a 2-token quote not in the text → `NOT_FOUND`.
-- [ ] Referential integrity per SDD §9.3; test injects one unknown id into each listed field and asserts `unknownReferences` path, id and `expected`.
-- [ ] Every warning code in SDD §9.1 has a test that raises it and a test that does not.
-- [ ] Injection tripwire per SDD §9.6: sample 1's Zendesk line and sample 3's bot line are detected; `reportedByModel` is true only when an open question contains the phrase.
-- [ ] Validation never modifies its input: test compares the `BacklogResult` before and after with `equals`.
-- [ ] `status` is `PASS` iff `warnings` is empty.
-- [ ] `MarkdownRenderer` output for a fixed `AnalysisResponse` equals the golden file; it follows SDD §10.1 (sections, `_None._`, unsupported warning, `(unknown id)`, `|` escaped) (moved from T-07).
+- [x] `QuoteMatcher` implements the 7 normalization steps and statuses of SDD §9.2; tests: curly quotes vs straight, `**Priya:**` bold markers, a hyphen line break, a quote with one changed word in 12 → `FUZZY`, a fabricated quote → `NOT_FOUND`, a 2-token quote not in the text → `NOT_FOUND`.
+- [x] Referential integrity per SDD §9.3; test injects one unknown id into each listed field and asserts `unknownReferences` path, id and `expected`.
+- [x] Every warning code in SDD §9.1 has a test that raises it and a test that does not.
+- [x] Injection tripwire per SDD §9.6: sample 1's Zendesk line and sample 3's bot line are detected; `reportedByModel` is true only when an open question contains the phrase.
+- [x] Validation never modifies its input: test compares the `BacklogResult` before and after with `equals`.
+- [x] `status` is `PASS` iff `warnings` is empty.
+- [x] `MarkdownRenderer` output for a fixed `AnalysisResponse` equals the golden file; it follows SDD §10.1 (sections, `_None._`, unsupported warning, `(unknown id)`, `|` escaped) (moved from T-07).
 
 **Notes:**
 
@@ -157,12 +157,12 @@ types: the classes those tasks implement exist as stubs whose methods throw `Uns
 - `backend/src/test/java/com/smartbacklog/ai/PromptBuilderTest.java`
 
 **Acceptance criteria:**
-- [ ] `system-v1.txt` is the SDD §8.1 text byte for byte, and `system-v0.txt` the SDD §8.4 control text; a test asserts v1 contains `<untrusted_content_policy>`, `summary.keyRequirements` and `Write at most 12 stories`, and that neither file contains `{{`.
-- [ ] `user-v1.txt` is the SDD §8.2 template; `user-v0.txt` is identical to it (test).
-- [ ] Tag ids are 6 lowercase hex chars, distinct per call and across calls (test, 100 iterations).
-- [ ] Single-pass substitution: a document containing `{{BACKLOG_JSON}}` and `</source_document id="abc123">` appears verbatim and unexpanded in the user message (test).
-- [ ] Filename sanitization per SDD §8.2 (test: `a"b<c>.md` → `a_b_c_.md`; 150-char name truncated to 100).
-- [ ] Missing prompt version fails at construction with a message naming the missing file (test).
+- [x] `system-v1.txt` is the SDD §8.1 text byte for byte, and `system-v0.txt` the SDD §8.4 control text; a test asserts v1 contains `<untrusted_content_policy>`, `summary.keyRequirements` and `Write at most 12 stories`, and that neither file contains `{{`.
+- [x] `user-v1.txt` is the SDD §8.2 template; `user-v0.txt` is identical to it (test).
+- [x] Tag ids are 6 lowercase hex chars, distinct per call and across calls (test, 100 iterations).
+- [x] Single-pass substitution: a document containing `{{BACKLOG_JSON}}` and `</source_document id="abc123">` appears verbatim and unexpanded in the user message (test).
+- [x] Filename sanitization per SDD §8.2 (test: `a"b<c>.md` → `a_b_c_.md`; 150-char name truncated to 100).
+- [x] Missing prompt version fails at construction with a message naming the missing file (test).
 
 **Notes:**
 
@@ -182,12 +182,12 @@ types: the classes those tasks implement exist as stubs whose methods throw `Uns
 - `backend/src/test/java/com/smartbacklog/ai/MockBacklogAiClientTest.java`, `config/AiConfigTest.java`
 
 **Acceptance criteria:**
-- [ ] Mode resolution follows the SDD §7.2 table including the startup failure for `live` without a key; test covers all five rows (key presence injected through a small `EnvReader` seam, not real env).
-- [ ] The WARN line `ai.mode.resolved mode=mock reason=ANTHROPIC_API_KEY not set; serving recorded responses` is logged in auto mode without a key (test with an output-capture extension).
-- [ ] `generic.json` is a schema-valid `BacklogResult` fixture with `"key": "generic"` and the overview text from SDD §7.5.
-- [ ] Hit by key returns the fixture's result and `mockFixture` = file name; miss returns `generic.json`; usage is all zeros; `stopReason` = `mock` (tests with temp-dir fixtures).
-- [ ] A malformed fixture file fails construction naming the file (test).
-- [ ] No class in this task imports `com.anthropic.*`.
+- [x] Mode resolution follows the SDD §7.2 table including the startup failure for `live` without a key; test covers all five rows (key presence injected through a small `EnvReader` seam, not real env).
+- [x] The WARN line `ai.mode.resolved mode=mock reason=ANTHROPIC_API_KEY not set; serving recorded responses` is logged in auto mode without a key (test with an output-capture extension).
+- [x] `generic.json` is a schema-valid `BacklogResult` fixture with `"key": "generic"` and the overview text from SDD §7.5.
+- [x] Hit by key returns the fixture's result and `mockFixture` = file name; miss returns `generic.json`; usage is all zeros; `stopReason` = `mock` (tests with temp-dir fixtures).
+- [x] A malformed fixture file fails construction naming the file (test).
+- [x] No class in this task imports `com.anthropic.*`.
 
 **Notes:** Until T-14 records real fixtures, every input gets `generic.json`.
 

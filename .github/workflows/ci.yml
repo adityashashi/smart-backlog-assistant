@@ -34,13 +34,10 @@ jobs:
       - name: Check formatting
         run: ./mvnw -B spotless:check
         continue-on-error: true # D-12: formatting is advisory (SDD §15.4)
-      # The hashFiles guard (SDD §15.4) kept these steps skipped until T-10 added EvalRunner.
-      # --min-score=0 until T-14 records real fixtures, then 1.0 unless TESTING.md justifies a measured value.
+      # Default --min-score is 1.0: every sample has a fixture, so any rubric regression fails the build.
       - name: Eval samples (mock mode)
-        if: hashFiles('backend/src/main/java/com/smartbacklog/eval/EvalRunner.java') != ''
-        run: java -jar target/smart-backlog-assistant-*.jar --eval --out=../out/eval --min-score=0
+        run: java -jar target/smart-backlog-assistant-*.jar --eval --out=../out/eval
       - name: Upload eval report
-        if: hashFiles('backend/src/main/java/com/smartbacklog/eval/EvalRunner.java') != ''
         uses: actions/upload-artifact@v7
         with:
           name: eval-report
