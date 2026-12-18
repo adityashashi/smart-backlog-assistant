@@ -1,6 +1,7 @@
 import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import fixture from './__fixtures__/analysis.json'
 import App from './App.tsx'
 import type { Health, SampleInfo } from './types.ts'
 
@@ -103,6 +104,19 @@ describe('App', () => {
     expect(alert).toHaveTextContent(problem.detail)
     expect(alert).toHaveTextContent('Request id: req-42')
     expect(alert).toHaveTextContent('You can retry.')
+  })
+
+  it('renders the results of a successful analysis', async () => {
+    stubApi(async () => Response.json(fixture))
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.click(screen.getByRole('tab', { name: 'Paste' }))
+    await user.type(screen.getByLabelText('Document text'), 'Notes')
+    await user.click(screen.getByRole('button', { name: 'Analyze' }))
+
+    expect(await screen.findByRole('article', { name: 'S1. Schedule recurring transfers to a pot' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('omits the retry hint for a non-retryable error', async () => {

@@ -1,0 +1,60 @@
+import type { Story } from '../types.ts'
+
+interface IdsProps {
+  ids: string[]
+  unknown: Set<string>
+  /** Requirement id to source quote, shown on hover. */
+  quotes?: Map<string, string>
+}
+
+export function Ids({ ids, unknown, quotes }: IdsProps) {
+  if (ids.length === 0) return <span className="muted">none</span>
+  return (
+    <span className="ids">
+      {ids.map((id, i) => (
+        <span key={`${id}-${i}`}>
+          <code title={quotes?.get(id)}>{id}</code>
+          {unknown.has(id) && <span className="badge bad">unknown id</span>}
+        </span>
+      ))}
+    </span>
+  )
+}
+
+interface Props {
+  story: Story
+  unsupported: boolean
+  unknown: Set<string>
+  quotes: Map<string, string>
+}
+
+export function StoryCard({ story: s, unsupported, unknown, quotes }: Props) {
+  return (
+    <article className="card" aria-labelledby={`story-${s.id}`}>
+      <header className="card-head">
+        <h3 id={`story-${s.id}`}>{`${s.id}. ${s.title}`}</h3>
+        <span className={`badge ${s.priority}`}>{s.priority}</span>
+        <span className="badge">{s.category}</span>
+        <span className="badge">Size {s.estimate}</span>
+        {unsupported && <span className="badge bad">unsupported</span>}
+      </header>
+      <p className="as-a">{`As a ${s.role}, I want ${s.goal}, so that ${s.benefit}`}</p>
+      <p>{s.description}</p>
+      <p className="muted">Priority rationale: {s.priorityRationale}</p>
+      <h4>Acceptance criteria</h4>
+      <ol>
+        {s.acceptanceCriteria.map((ac, i) => (
+          <li key={i}>
+            <b>Given</b> {ac.given}, <b>when</b> {ac.when}, <b>then</b> {ac.then}
+          </li>
+        ))}
+      </ol>
+      <dl>
+        <dt>Sources</dt>
+        <dd><Ids ids={s.sourceRefs} unknown={unknown} quotes={quotes} /></dd>
+        <dt>Related backlog</dt>
+        <dd><Ids ids={s.relatedBacklogIds} unknown={unknown} /></dd>
+      </dl>
+    </article>
+  )
+}

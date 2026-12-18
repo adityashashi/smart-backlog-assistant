@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { analyze, analyzeSample, getHealth, getSamples, problemOf } from './api.ts'
 import { ErrorBanner } from './components/ErrorBanner.tsx'
 import { InputPanel, type InputMode } from './components/InputPanel.tsx'
+import { ResultView } from './components/ResultView.tsx'
 import type { AnalysisResponse, Health, Problem, SampleInfo } from './types.ts'
 import './App.css'
 
@@ -72,7 +73,7 @@ export default function App() {
         onAnalyze={runAnalysis}
       />
       {problem && <ErrorBanner problem={problem} />}
-      {response && <p role="status">Analysis complete: {response.result.stories.length} stories.</p>}
+      {response && <ResultView response={response} onError={setProblem} />}
     </main>
   )
 }

@@ -183,3 +183,130 @@ button:disabled {
 .badge.mode {
   color: var(--muted);
 }
+
+.muted {
+  color: var(--muted);
+}
+
+.results h2 {
+  margin: 1.5rem 0 0.5rem;
+  padding-bottom: 0.25rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.results h3 {
+  margin: 1rem 0 0.25rem;
+}
+
+.results ul,
+.results ol {
+  padding-left: 1.25rem;
+}
+
+.results li + li {
+  margin-top: 0.4rem;
+}
+
+blockquote {
+  margin: 0.25rem 0 0;
+  padding-left: 0.75rem;
+  border-left: 3px solid var(--border);
+  color: var(--muted);
+}
+
+code {
+  font-size: 0.875em;
+}
+
+.ids {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.6rem;
+}
+
+.ids .badge {
+  margin-left: 0.25rem;
+}
+
+.card {
+  margin: 0.75rem 0;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.card-head h3 {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
+.card h4 {
+  margin: 0.75rem 0 0;
+}
+
+.card p {
+  margin: 0.5rem 0;
+}
+
+.as-a {
+  font-style: italic;
+}
+
+.card dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.25rem 1rem;
+  margin: 0.75rem 0 0;
+}
+
+.card dt {
+  font-weight: 600;
+}
+
+.card dd {
+  margin: 0;
+}
+
+.meta {
+  margin-top: 1.5rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.meta p {
+  margin: 0.25rem 0;
+}
+
+/* Status colours always sit next to a text label, so meaning never depends on colour alone. */
+.VERIFIED,
+.PASS {
+  color: var(--ok);
+}
+
+.FUZZY,
+.WARN {
+  color: var(--warn);
+}
+
+.NOT_FOUND,
+.bad {
+  color: var(--bad);
+}
+
+.MUST {
+  color: var(--accent);
+}
+
+.COULD,
+.WONT {
+  color: var(--muted);
+}
