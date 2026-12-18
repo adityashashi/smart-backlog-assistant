@@ -36,6 +36,7 @@ function Quote({ text, check }: { text: string; check?: QuoteCheck }) {
 
 export function ResultView({ response, onError }: Props) {
   const { result, validation: v, meta } = response
+  const { usage } = meta
   const { duplicates, conflicts, gaps, itemsToUpdate } = result.backlogAnalysis
   const checks = new Map(v.quoteChecks.map((c) => [c.path, c]))
   const unknown = new Set(v.unknownReferences.map((u) => u.id))
@@ -107,10 +108,14 @@ export function ResultView({ response, onError }: Props) {
           {` · Model: ${meta.model} · Fallback: ${meta.fallbackUsed ? 'yes' : 'no'} · Prompt: ${meta.promptVersion} · Effort: ${meta.effort}`}
         </p>
         <p>
-          {`Tokens: ${num(meta.usage.inputTokens)} in / ${num(meta.usage.outputTokens)} out / ${num(meta.usage.cacheReadInputTokens)} cache read`}
+          {`Tokens: ${num(usage.inputTokens)} in / ${num(usage.outputTokens)} out / `}
+          {`${num(usage.cacheCreationInputTokens)} cache write / ${num(usage.cacheReadInputTokens)} cache read`}
           {` · Latency: ${(meta.latencyMs / 1000).toFixed(1)} s · Estimated cost: $${meta.estimatedCostUsd.toFixed(4)}`}
         </p>
-        <p>Stages: {meta.stages.map((s) => `${s.stage} ${num(s.ms)} ms`).join(' · ')}</p>
+        <p id="stages-label">Stages</p>
+        <ol aria-labelledby="stages-label">
+          {meta.stages.map((s) => <li key={s.stage}>{`${s.stage}: ${num(s.ms)} ms · ${s.detail}`}</li>)}
+        </ol>
       </footer>
     </section>
   )

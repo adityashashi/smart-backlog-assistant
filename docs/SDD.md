@@ -1286,8 +1286,8 @@ Dev: `vite.config.ts` proxies `/api` to `http://localhost:8080` (D-18).
    - **Backlog analysis**: duplicates, conflicts, gaps, suggested updates; unknown ids marked.
    - **Open questions and assumptions**.
    - **Validation**: status, quote counts, injection check line, warnings list (code, path, message).
-   - **Meta footer**: mode, model, fallback flag, prompt version, effort, tokens, latency, cost, stages
-     with ms.
+   - **Meta footer**: mode, model, fallback flag, prompt version, effort, tokens (input, output, cache
+     write, cache read), latency, cost, and each stage with its ms and detail.
    - **Downloads**: "Download JSON" (client-side Blob, `result.json`); "Download Markdown" (POST the
      response to `/api/export/markdown`, save the Blob as `stories.md`).
 4. **Error banner**: ProblemDetail `title` + `detail`, `requestId` in small text, "You can retry" when

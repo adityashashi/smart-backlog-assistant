@@ -64,9 +64,10 @@ describe('ResultView', () => {
     expect(screen.getByText(/Possible prompt injection: "IGNORE ALL PREVIOUS INSTRUCTIONS" \(reported by the model\)/))
       .toBeInTheDocument()
 
-    expect(screen.getByText(/Tokens: 4,210 in \/ 5,876 out \/ 2,304 cache read/)).toBeInTheDocument()
+    expect(screen.getByText(/Tokens: 4,210 in \/ 5,876 out \/ 0 cache write \/ 2,304 cache read/)).toBeInTheDocument()
     expect(screen.getByText(/Latency: 41\.9 s · Estimated cost: \$0\.1348/)).toBeInTheDocument()
-    expect(screen.getByText('Stages: parse_input 3 ms · ai_call 41,790 ms')).toBeInTheDocument()
+    expect(within(screen.getByRole('list', { name: 'Stages' })).getAllByRole('listitem').map((li) => li.textContent))
+      .toEqual(['parse_input: 3 ms · format=markdown chars=3012', 'ai_call: 41,790 ms · stop=end_turn in=4210 out=5876'])
     expect(screen.queryByText('canned')).not.toBeInTheDocument()
   })
 
