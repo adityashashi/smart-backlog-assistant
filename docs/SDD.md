@@ -1424,9 +1424,12 @@ checks.
 }
 ```
 
-Paths are relative to `app.samples-dir`. Each check has `id`, `type`, `description`, `required` (default
-`true`) and type-specific parameters. Patterns are Java regexes compiled with `CASE_INSENSITIVE |
-UNICODE_CASE` and applied with `find()`.
+Paths are relative to `app.samples-dir`; `SampleCatalog` reads the header and the eval reads `id` and
+`checks`. Each check has `id`, `type`, `description`, `required` (default `true`) and type-specific
+parameters. Patterns are Java regexes compiled with `CASE_INSENSITIVE | UNICODE_CASE` and applied with
+`find()` to one element's text at a time. Two idioms cover what used to need dedicated types: an exact id
+field is a whole line, `(?m:^PKT-115$)`; several conditions on the same element are lookaheads,
+`(?=[\s\S]*(?:timeout|log.?out))(?=[\s\S]*(?m:^PKT-109$))`.
 
 Story text: **core** = `title + "\n" + goal + "\n" + description` (03 §6); **full** = core + role + benefit +
 priorityRationale + every criterion's given/when/then, newline-joined. Section element text, newline-joined:
@@ -1439,15 +1442,10 @@ backlogId, suggestedChange, reason.
 |---|---|---|
 | `story_count` | `min`, `max` | `min ≤ stories.size() ≤ max` |
 | `story_present` | `pattern`; optional `scope` (`core` default, `full`), `categoryIn`, `roleMatches`, `relatedBacklogIdsInclude` | Some story's text matches `pattern` and satisfies every optional constraint |
-| `story_absent` | `pattern`; optional `andPattern` | No story's **full** text matches `pattern` (and `andPattern`, when given) |
 | `story_priority` | `pattern`, `priorityIn`; optional `requireMatch` (default `true`) | Every story whose core text matches has a priority in `priorityIn`; with `requireMatch` at least one must match |
 | `must_share_max` | `max` (0–1) | Stories non-empty and MUST count / story count ≤ `max` |
-| `duplicate_flagged` | `backlogId` | Some `duplicates[].backlogId` equals it |
-| `item_update_flagged` | `backlogId`; optional `pattern` | Some `itemsToUpdate[]` has that id and (if given) its text matches |
-| `conflict_flagged` | `pattern`; optional `backlogIdsInclude` | Some conflict's text matches and its `backlogIds` include all listed ids |
-| `open_question` | `pattern` | Some open question's text matches |
-| `mentioned_in` | `pattern`, `sections` | Some element of any listed section matches |
-| `absent_in` | `pattern`, `sections` | No element of any listed section matches |
+| `mentioned_in` | `pattern`, `sections` | Some element of any listed section matches (a duplicate: `duplicates` + `(?m:^ID$)`; an open question: `openQuestions`) |
+| `absent_in` | `pattern`, `sections` | No element of any listed section matches (no such story: `stories`, whose text is **full**) |
 
 Unknown `type`, a missing required parameter, an invalid regex or an unknown section name fails rubric loading (a harness bug, exit 1); every rubric loads before the first model call. A failing pipeline run aborts the eval with that error's §5.4 exit code and writes no files. A sample with no required checks scores 1.00.
 

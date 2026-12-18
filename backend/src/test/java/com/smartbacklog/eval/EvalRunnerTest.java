@@ -12,6 +12,7 @@ import com.smartbacklog.input.DocumentReader;
 import com.smartbacklog.input.SampleCatalog;
 import com.smartbacklog.model.AnalysisResponse;
 import com.smartbacklog.model.MockFixture;
+import com.smartbacklog.model.RunMeta;
 import com.smartbacklog.pipeline.AnalysisPipeline;
 import com.smartbacklog.pipeline.CostEstimator;
 import com.smartbacklog.render.MarkdownRenderer;
@@ -25,6 +26,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.slf4j.MDC;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.util.unit.DataSize;
@@ -41,7 +43,8 @@ class EvalRunnerTest {
              "checks": [
                {"id": "X-01", "type": "story_count", "description": "1-2 stories", "min": 1, "max": 2},
                {"id": "X-02", "type": "story_present", "description": "pause story", "pattern": "pause"},
-               {"id": "X-03", "type": "open_question", "description": "archived", "pattern": "archived", "required": false},
+               {"id": "X-03", "type": "mentioned_in", "description": "archived", "pattern": "archived",
+                "sections": ["openQuestions"], "required": false},
                {"id": "X-04", "type": "mentioned_in", "description": "gap", "pattern": "column layout", "sections": ["gaps"]}
              ]}
             """;
@@ -102,6 +105,21 @@ class EvalRunnerTest {
     }
 
     @Test
+    void eachSampleRunsUnderItsOwnRequestIdAndTheCallersComesBack() throws IOException {
+        writeTestSample();
+        MDC.put(RunMeta.MDC_REQUEST_ID, "cli-0000beef");
+        try {
+            runner(samples).run(out, 0);
+
+            assertThat(MDC.get(RunMeta.MDC_REQUEST_ID)).isEqualTo("cli-0000beef");
+        } finally {
+            MDC.remove(RunMeta.MDC_REQUEST_ID);
+        }
+        var result = JSON.readValue(out.resolve("sample-x/result.json").toFile(), AnalysisResponse.class);
+        assertThat(result.meta().requestId()).isEqualTo("eval-sample-x");
+    }
+
+    @Test
     void liveReportPrintsTheTotalCost() {
         var report = new EvalReport("live", "v1", 1.0, new BigDecimal("0.40442"), true, List.of());
 
@@ -119,7 +137,8 @@ class EvalRunnerTest {
                 .extracting(EvalReport.SampleScore::id)
                 .containsExactly("sample-1", "sample-2", "sample-3");
         assertThat(report.samples()).allSatisfy(sample -> {
-            var rubric = Rubric.load(realSamplesDir().resolve("rubrics/" + sample.id() + ".json"), JSON);
+            var rubric = JSON.readValue(
+                    realSamplesDir().resolve("rubrics/" + sample.id() + ".json").toFile(), Rubric.class);
             assertThat(sample.checks()).hasSameSizeAs(rubric.checks());
             assertThat(out.resolve(sample.id()).resolve("result.json")).isRegularFile();
             assertThat(out.resolve(sample.id()).resolve("stories.md")).isRegularFile();

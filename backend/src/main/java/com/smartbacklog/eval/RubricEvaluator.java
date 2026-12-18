@@ -5,8 +5,6 @@ import static java.util.stream.Collectors.joining;
 import com.smartbacklog.eval.EvalReport.CheckResult;
 import com.smartbacklog.model.Assumption;
 import com.smartbacklog.model.BacklogResult;
-import com.smartbacklog.model.Conflict;
-import com.smartbacklog.model.ItemUpdate;
 import com.smartbacklog.model.Priority;
 import com.smartbacklog.model.Story;
 import java.util.List;
@@ -23,41 +21,30 @@ public final class RubricEvaluator {
 
     public static CheckResult evaluate(RubricCheck c, BacklogResult r) {
         var stories = r.stories();
-        var analysis = r.backlogAnalysis();
-        var p = c.regex("pattern");
+        var p = RubricCheck.regex(c.pattern());
         var outcome = switch (c.type()) {
-            case STORY_COUNT -> {
-                int n = stories.size(), min = (int) c.number("min"), max = (int) c.number("max");
+            case "story_count" -> {
+                int n = stories.size(), min = c.min().intValue(), max = c.max().intValue();
                 yield new Outcome(min <= n && n <= max, "%d stories, expected %d-%d".formatted(n, min, max));
             }
-            case STORY_PRESENT -> {
-                var scope = "full".equals(c.text("scope")) ? "full" : "core";
-                var matched = matching(stories, p, scope.equals("full"));
-                var categories = c.list("categoryIn");
-                var role = c.regex("roleMatches");
-                var related = c.list("relatedBacklogIdsInclude");
+            case "story_present" -> {
+                boolean full = "full".equals(c.scope());
+                var matched = matching(stories, p, full);
+                var role = RubricCheck.regex(c.roleMatches());
                 yield matched.stream()
-                        .filter(s -> categories.isEmpty() || categories.contains(String.valueOf(s.category())))
+                        .filter(s -> c.categoryIn().isEmpty() || c.categoryIn().contains(String.valueOf(s.category())))
                         .filter(s -> role == null || role.matcher(s.role()).find())
-                        .filter(s -> s.relatedBacklogIds().containsAll(related))
+                        .filter(s -> s.relatedBacklogIds().containsAll(c.relatedBacklogIdsInclude()))
                         .findFirst()
                         .map(s -> new Outcome(true, "matched " + s.id()))
                         .orElseGet(() -> new Outcome(
                                 false,
                                 matched.isEmpty()
-                                        ? "no story %s text matched /%s/".formatted(scope, p)
+                                        ? "no story %s text matched /%s/".formatted(full ? "full" : "core", p)
                                         : ids(matched) + " matched /" + p + "/ but not its constraints"));
             }
-            case STORY_ABSENT -> {
-                var and = c.regex("andPattern");
-                var what = "/" + p + "/" + (and == null ? "" : " and /" + and + "/");
-                var hits = matching(matching(stories, p, true), and == null ? p : and, true);
-                yield new Outcome(
-                        hits.isEmpty(),
-                        hits.isEmpty() ? "no story full text matched " + what : ids(hits) + " matched " + what);
-            }
-            case STORY_PRIORITY -> {
-                var allowed = c.list("priorityIn");
+            case "story_priority" -> {
+                var allowed = c.priorityIn();
                 var matched = matching(stories, p, false);
                 var wrong = matched.stream()
                         .filter(s -> !allowed.contains(String.valueOf(s.priority())))
@@ -66,10 +53,10 @@ public final class RubricEvaluator {
                 yield wrong.map(s -> new Outcome(
                                 false, "matched %s but priority %s not in %s".formatted(s.id(), s.priority(), allowed)))
                         .orElseGet(() -> matched.isEmpty()
-                                ? new Outcome(!c.flag("requireMatch", true), "no story core text matched /" + p + "/")
+                                ? new Outcome(!c.requireMatch(), "no story core text matched /" + p + "/")
                                 : new Outcome(true, ids(matched) + " priority in " + allowed));
             }
-            case MUST_SHARE_MAX -> {
+            case "must_share_max" -> {
                 long must = stories.stream()
                         .filter(s -> s.priority() == Priority.MUST)
                         .count();
@@ -77,38 +64,13 @@ public final class RubricEvaluator {
                 var detail = "MUST share %.2f (%d/%d), max %.2f";
                 // No stories would make the share NaN; failing beats a vacuous pass on an empty result.
                 yield new Outcome(
-                        share <= c.number("max"),
-                        String.format(Locale.ROOT, detail, share, must, stories.size(), c.number("max")));
+                        share <= c.max(), String.format(Locale.ROOT, detail, share, must, stories.size(), c.max()));
             }
-            case DUPLICATE_FLAGGED -> {
-                var id = c.text("backlogId");
-                var found = analysis.duplicates().stream().anyMatch(d -> id.equals(d.backlogId()));
-                yield new Outcome(found, (found ? "duplicate of " : "no duplicate names ") + id);
-            }
-            case ITEM_UPDATE_FLAGGED -> {
-                var id = c.text("backlogId");
-                var found = analysis.itemsToUpdate().stream()
-                        .filter(u -> id.equals(u.backlogId()))
-                        .anyMatch(u -> p == null || p.matcher(text(u)).find());
-                yield new Outcome(
-                        found,
-                        (found ? "update for " : "no matching update for ") + id + (p == null ? "" : " /" + p + "/"));
-            }
-            case CONFLICT_FLAGGED -> {
-                var ids = c.list("backlogIdsInclude");
-                var found = analysis.conflicts().stream()
-                        .anyMatch(
-                                x -> p.matcher(text(x)).find() && x.backlogIds().containsAll(ids));
-                yield new Outcome(
-                        found,
-                        (found ? "a conflict matched /" : "no conflict matched /") + p + "/"
-                                + (ids.isEmpty() ? "" : " with backlog ids " + ids));
-            }
-            case OPEN_QUESTION -> mentioned(r, List.of("openQuestions"), p, true);
-            case MENTIONED_IN -> mentioned(r, c.list("sections"), p, true);
-            case ABSENT_IN -> mentioned(r, c.list("sections"), p, false);
+            case "mentioned_in" -> mentioned(r, c.sections(), p, true);
+            case "absent_in" -> mentioned(r, c.sections(), p, false);
+            default -> throw new IllegalArgumentException("unknown type " + c.type()); // RubricCheck rejects these
         };
-        return new CheckResult(c.id(), c.type().wire(), c.required(), outcome.passed(), outcome.detail());
+        return new CheckResult(c.id(), c.type(), c.required(), outcome.passed(), outcome.detail());
     }
 
     private static Outcome mentioned(BacklogResult r, List<String> sections, Pattern p, boolean wanted) {
@@ -137,9 +99,12 @@ public final class RubricEvaluator {
             case "outOfScope" -> r.summary().outOfScope().stream();
             case "duplicates" ->
                 a.duplicates().stream().map(d -> lines(d.requirementId(), d.backlogId(), d.explanation()));
-            case "conflicts" -> a.conflicts().stream().map(RubricEvaluator::text);
+            case "conflicts" ->
+                a.conflicts().stream()
+                        .map(x -> lines(x.description(), lines(x.requirementIds()), lines(x.backlogIds())));
             case "gaps" -> a.gaps().stream().map(g -> lines(g.description(), lines(g.relatedIds())));
-            case "itemsToUpdate" -> a.itemsToUpdate().stream().map(RubricEvaluator::text);
+            case "itemsToUpdate" ->
+                a.itemsToUpdate().stream().map(u -> lines(u.backlogId(), u.suggestedChange(), u.reason()));
             default -> throw new IllegalArgumentException("unknown section " + section);
         };
     }
@@ -153,14 +118,6 @@ public final class RubricEvaluator {
         var criteria = s.acceptanceCriteria().stream().flatMap(ac -> Stream.of(ac.given(), ac.when(), ac.then()));
         return Stream.concat(Stream.of(core(s), s.role(), s.benefit(), s.priorityRationale()), criteria)
                 .collect(joining("\n"));
-    }
-
-    private static String text(Conflict x) {
-        return lines(x.description(), lines(x.requirementIds()), lines(x.backlogIds()));
-    }
-
-    private static String text(ItemUpdate u) {
-        return lines(u.backlogId(), u.suggestedChange(), u.reason());
     }
 
     private static String lines(String... parts) {

@@ -104,9 +104,9 @@ deleting all items".
 ## Eval harness
 
 `--eval` (T-10, SDD §14.3) runs every sample through the real pipeline in the current mode and scores the
-output against the rubric. There are 11 check types: `story_count`, `story_present`, `story_absent`,
-`story_priority`, `must_share_max`, `duplicate_flagged`, `item_update_flagged`, `conflict_flagged`,
-`open_question`, `mentioned_in` and `absent_in`. Patterns are case-insensitive regexes.
+output against the rubric. There are 6 check types: `story_count`, `story_present`,
+`story_priority`, `must_share_max`, `mentioned_in` and `absent_in` (a pattern in, or absent from, named result
+sections). Patterns are case-insensitive regexes.
 
 - **Score** = required checks passed / required checks. Advisory checks are reported but not scored. A
   sample passes when its score reaches `--min-score` (default 1.0). Exit 5 if any sample fails.

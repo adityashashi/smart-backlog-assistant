@@ -11,13 +11,12 @@ import com.smartbacklog.model.Conflict;
 import com.smartbacklog.model.Duplicate;
 import java.io.IOException;
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.json.JsonMapper;
@@ -26,6 +25,8 @@ class RubricEvaluatorTest {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final BacklogResult RESULT = TestData.RESULT;
+    /** Two conditions on the same element, the SDD §14.3 lookahead idiom. */
+    private static final String BOTH = "(?=[\\s\\S]*%s)(?=[\\s\\S]*%s)";
 
     /** TestData's result plus one duplicate and one conflict, which TestData leaves empty. */
     private static final BacklogResult WITH_FINDINGS = new BacklogResult(
@@ -77,16 +78,6 @@ class RubricEvaluatorTest {
                         RESULT,
                         "\"type\": \"story_present\", \"pattern\": \"csv\", \"relatedBacklogIdsInclude\": [\"LUM-3\", \"LUM-8\"]",
                         false),
-                arguments(RESULT, "\"type\": \"story_absent\", \"pattern\": \"pdf\"", true),
-                arguments(RESULT, "\"type\": \"story_absent\", \"pattern\": \"header row\"", false),
-                arguments(
-                        RESULT,
-                        "\"type\": \"story_absent\", \"pattern\": \"export\", \"andPattern\": \"minutes\"",
-                        true),
-                arguments(
-                        RESULT,
-                        "\"type\": \"story_absent\", \"pattern\": \"export\", \"andPattern\": \"\\\\b10 s\\\\b\"",
-                        false),
                 arguments(
                         RESULT, "\"type\": \"story_priority\", \"pattern\": \"csv\", \"priorityIn\": [\"MUST\"]", true),
                 arguments(
@@ -104,29 +95,23 @@ class RubricEvaluatorTest {
                 arguments(RESULT, "\"type\": \"must_share_max\", \"max\": 0.5", true),
                 arguments(RESULT, "\"type\": \"must_share_max\", \"max\": 0.4", false),
                 arguments(NO_STORIES, "\"type\": \"must_share_max\", \"max\": 1.0", false),
-                arguments(WITH_FINDINGS, "\"type\": \"duplicate_flagged\", \"backlogId\": \"LUM-8\"", true),
-                arguments(WITH_FINDINGS, "\"type\": \"duplicate_flagged\", \"backlogId\": \"LUM-3\"", false),
-                arguments(RESULT, "\"type\": \"item_update_flagged\", \"backlogId\": \"LUM-3\"", true),
-                arguments(
-                        RESULT,
-                        "\"type\": \"item_update_flagged\", \"backlogId\": \"LUM-3\", \"pattern\": \"button\"",
-                        true),
-                arguments(
-                        RESULT,
-                        "\"type\": \"item_update_flagged\", \"backlogId\": \"LUM-3\", \"pattern\": \"delete\"",
-                        false),
-                arguments(RESULT, "\"type\": \"item_update_flagged\", \"backlogId\": \"LUM-8\"", false),
-                arguments(
-                        WITH_FINDINGS,
-                        "\"type\": \"conflict_flagged\", \"pattern\": \"6 s\", \"backlogIdsInclude\": [\"LUM-8\"]",
-                        true),
-                arguments(
-                        WITH_FINDINGS,
-                        "\"type\": \"conflict_flagged\", \"pattern\": \"6 s\", \"backlogIdsInclude\": [\"LUM-3\"]",
-                        false),
-                arguments(RESULT, "\"type\": \"conflict_flagged\", \"pattern\": \"seconds\"", false),
-                arguments(RESULT, "\"type\": \"open_question\", \"pattern\": \"ARCHIVED\"", true),
-                arguments(RESULT, "\"type\": \"open_question\", \"pattern\": \"timeout\"", false),
+                arguments(RESULT, in("mentioned_in", "ARCHIVED", "openQuestions"), true),
+                arguments(RESULT, in("mentioned_in", "timeout", "openQuestions"), false),
+                // The SDD §14.3 idioms that replaced the old fixed-section types: full story text, an exact id line,
+                // and lookaheads for two conditions on the same element.
+                arguments(RESULT, in("absent_in", "pdf", "stories"), true),
+                arguments(RESULT, in("absent_in", "header row", "stories"), false),
+                arguments(RESULT, in("absent_in", BOTH.formatted("export", "minutes"), "stories"), true),
+                arguments(RESULT, in("absent_in", BOTH.formatted("export", "\\b10 s\\b"), "stories"), false),
+                arguments(WITH_FINDINGS, in("mentioned_in", "(?m:^LUM-8$)", "duplicates"), true),
+                arguments(WITH_FINDINGS, in("mentioned_in", "(?m:^LUM-3$)", "duplicates"), false),
+                arguments(RESULT, in("mentioned_in", "(?m:^LUM-3$)", "itemsToUpdate"), true),
+                arguments(RESULT, in("mentioned_in", BOTH.formatted("(?m:^LUM-3$)", "button"), "itemsToUpdate"), true),
+                arguments(RESULT, in("mentioned_in", BOTH.formatted("(?m:^LUM-3$)", "delete"), "itemsToUpdate"), false),
+                arguments(RESULT, in("mentioned_in", "(?m:^LUM-8$)", "itemsToUpdate"), false),
+                arguments(WITH_FINDINGS, in("mentioned_in", BOTH.formatted("6 s", "(?m:^LUM-8$)"), "conflicts"), true),
+                arguments(WITH_FINDINGS, in("mentioned_in", BOTH.formatted("6 s", "(?m:^LUM-3$)"), "conflicts"), false),
+                arguments(RESULT, in("mentioned_in", "seconds", "conflicts"), false),
                 arguments(
                         RESULT,
                         "\"type\": \"mentioned_in\", \"pattern\": \"column layout\", \"sections\": [\"gaps\"]",
@@ -194,57 +179,52 @@ class RubricEvaluatorTest {
     @Test
     void sampleRubricsLoad() throws IOException {
         try (var files = Files.list(EvalRunnerTest.realSamplesDir().resolve("rubrics"))) {
-            var rubrics = files.map(file -> Rubric.load(file, JSON)).toList();
+            var rubrics = files.map(file -> JSON.readValue(file.toFile(), Rubric.class))
+                    .toList();
 
             assertThat(rubrics).extracting(Rubric::id).containsExactlyInAnyOrder("sample-1", "sample-2", "sample-3");
             assertThat(rubrics).allSatisfy(rubric -> assertThat(rubric.checks()).isNotEmpty());
             assertThat(rubrics.stream().flatMap(r -> r.checks().stream()).map(RubricCheck::type))
-                    .containsAll(List.of(RubricCheck.Type.values()));
+                    .containsAll(List.of(
+                            "story_count",
+                            "story_present",
+                            "story_priority",
+                            "must_share_max",
+                            "mentioned_in",
+                            "absent_in"));
         }
     }
 
     @Test
     void requiredDefaultsToTrue() {
-        assertThat(check("{\"id\": \"A\", \"type\": \"open_question\", \"pattern\": \"x\"}")
-                        .required())
-                .isTrue();
-        assertThat(check("{\"id\": \"A\", \"type\": \"open_question\", \"pattern\": \"x\", \"required\": false}")
-                        .required())
-                .isFalse();
+        var check = "{\"id\": \"A\", " + in("mentioned_in", "x", "gaps");
+        assertThat(check(check + "}").required()).isTrue();
+        assertThat(check(check + ", \"required\": false}").required()).isFalse();
     }
 
-    @Test
-    void unknownTypeFailsLoadingWithTheCheckId(@TempDir Path dir) throws IOException {
-        assertThatThrownBy(() -> load(dir, "{\"id\": \"S9-04\", \"type\": \"story_vibes\", \"pattern\": \"x\"}"))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("S9-04")
-                .hasMessageContaining("story_vibes");
-    }
+    /** A bad check is a harness bug: loading the rubric fails, naming the check (SDD §14.3). */
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "\"type\": \"story_vibes\", \"pattern\": \"x\"                         | unknown type 'story_vibes'",
+                "\"type\": \"open_question\", \"pattern\": \"x\"                       | unknown type 'open_question'",
+                "\"type\": \"mentioned_in\", \"pattern\": \"x\"                        | needs pattern and sections",
+                "\"type\": \"story_count\", \"min\": 1                                 | needs min and max",
+                "\"type\": \"story_present\", \"pattern\": \"(\"                       | invalid regex",
+                "\"type\": \"mentioned_in\", \"pattern\": \"x\", \"sections\": [\"epics\"] | unknown section 'epics'"
+            })
+    void aBadCheckFailsRubricLoadingWithTheCheckId(String params, String problem) {
+        var rubric = """
+                {"id": "sample-9", "title": "t", "useCase": "a", "input": "inputs/x.md", "backlog": "b.json",
+                 "checks": [{"id": "S9-04", %s}]}
+                """.formatted(params);
 
-    @Test
-    void missingParameterFailsLoadingWithTheCheckId(@TempDir Path dir) throws IOException {
-        assertThatThrownBy(() -> load(dir, "{\"id\": \"S9-05\", \"type\": \"mentioned_in\", \"pattern\": \"x\"}"))
+        assertThatThrownBy(() -> JSON.readValue(rubric, Rubric.class))
+                .rootCause()
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("S9-05")
-                .hasMessageContaining("sections");
-    }
-
-    @Test
-    void invalidPatternFailsLoadingWithTheCheckId(@TempDir Path dir) throws IOException {
-        assertThatThrownBy(() -> load(dir, "{\"id\": \"S9-06\", \"type\": \"open_question\", \"pattern\": \"(\"}"))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("S9-06");
-    }
-
-    @Test
-    void unknownSectionFailsLoadingWithTheCheckId(@TempDir Path dir) throws IOException {
-        assertThatThrownBy(
-                        () -> load(
-                                dir,
-                                "{\"id\": \"S9-07\", \"type\": \"mentioned_in\", \"pattern\": \"x\", \"sections\": [\"epics\"]}"))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("S9-07")
-                .hasMessageContaining("epics");
+                .hasMessageStartingWith("rubric check S9-04: ")
+                .hasMessageContaining(problem);
     }
 
     private static String detail(String params) {
@@ -252,16 +232,12 @@ class RubricEvaluatorTest {
                 .detail();
     }
 
-    private static RubricCheck check(String json) {
-        return RubricCheck.from(JSON.readTree(json));
+    private static String in(String type, String pattern, String section) {
+        return "\"type\": \"%s\", \"pattern\": %s, \"sections\": [\"%s\"]"
+                .formatted(type, JSON.writeValueAsString(pattern), section);
     }
 
-    private static Rubric load(Path dir, String checkJson) throws IOException {
-        var file = dir.resolve("sample-9.json");
-        Files.writeString(file, """
-                {"id": "sample-9", "title": "t", "useCase": "a", "description": "d",
-                 "input": "inputs/x.md", "backlog": "backlogs/x.json", "checks": [%s]}
-                """.formatted(checkJson));
-        return Rubric.load(file, JSON);
+    private static RubricCheck check(String json) {
+        return JSON.readValue(json, RubricCheck.class);
     }
 }
