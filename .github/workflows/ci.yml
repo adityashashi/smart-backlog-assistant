@@ -34,7 +34,7 @@ jobs:
       - name: Check formatting
         run: ./mvnw -B spotless:check
         continue-on-error: true # D-12: formatting is advisory (SDD §15.4)
-      # The eval harness lands in T-10 (EvalRunner); this step skips itself until then. T-13 owns this job.
+      # The hashFiles guard (SDD §15.4) kept these steps skipped until T-10 added EvalRunner.
       # --min-score=0 until T-14 records real fixtures, then 1.0 unless TESTING.md justifies a measured value.
       - name: Eval samples (mock mode)
         if: hashFiles('backend/src/main/java/com/smartbacklog/eval/EvalRunner.java') != ''

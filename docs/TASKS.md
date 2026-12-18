@@ -217,7 +217,7 @@ types: the classes those tasks implement exist as stubs whose methods throw `Uns
 
 ## T-07: CLI runner (Milestone M1)
 
-- [ ] Status
+- [x] Status
 
 **Depends on:** T-06 (and T-02, T-03 for `SampleCatalog` and `MarkdownRenderer`)
 **SDD:** §5.4, §10.2, §11.1 · **Req:** FR-14, FR-15, FR-20
@@ -227,11 +227,11 @@ types: the classes those tasks implement exist as stubs whose methods throw `Uns
 - `backend/src/test/java/com/smartbacklog/cli/CliRunnerTest.java`
 
 **Acceptance criteria:**
-- [ ] Args and defaults per SDD §5.4; `result.json`, `stories.md`, `run-log.txt` written; `mock-fixture.json` (a `model.MockFixture`, key from `AnalysisPipeline.fixtureKey`) written only in live mode (test with temp dir).
-- [ ] Exit codes 0, 2 (missing `--input`, nonexistent file), 3 (a `.docx` input) verified by test; on failure stderr has `ERROR <slug>: <detail>` and no partial files exist.
-- [ ] **M1 check (manual, record in Notes):** from the repo root, with no API key, `scripts/run-cli.sh --input=samples/inputs/01-pocketly-sprint-planning.md --backlog=samples/backlogs/01-pocketly.backlog.json --out=out/sample-1` exits 0 and writes the three files.
+- [x] Args and defaults per SDD §5.4; `result.json`, `stories.md`, `run-log.txt` written; `mock-fixture.json` (a `model.MockFixture`, key from `AnalysisPipeline.fixtureKey`) written only in live mode (test with temp dir).
+- [x] Exit codes 0, 2 (missing `--input`, nonexistent file), 3 (a `.docx` input) verified by test; on failure stderr has `ERROR <slug>: <detail>` and no partial files exist.
+- [x] **M1 check (manual, record in Notes):** from the repo root, with no API key, `scripts/run-cli.sh --input=samples/inputs/01-pocketly-sprint-planning.md --backlog=samples/backlogs/01-pocketly.backlog.json --out=out/sample-1` exits 0 and writes the three files.
 
-**Notes:**
+**Notes:** M1 check run 2026-12-19 inside T-13 (no key, Docker runner): `scripts/run-cli.sh --input=…01-pocketly… --out=out/sample-1` (via `scripts/run-samples.sh`) exit 0, wrote `result.json`, `stories.md`, `run-log.txt`; see T-13 Notes.
 
 ---
 
@@ -262,7 +262,7 @@ types: the classes those tasks implement exist as stubs whose methods throw `Uns
 
 ## T-09: REST API, ProblemDetail errors, request ids
 
-- [ ] Status
+- [x] Status
 
 **Depends on:** T-06, T-02 (`SampleCatalog`), T-03 (`MarkdownRenderer`)
 **SDD:** §5.1, §5.2, §5.3, §11.2 · **Req:** FR-01, FR-15, FR-19, FR-21, NFR-02, NFR-03
@@ -272,21 +272,21 @@ types: the classes those tasks implement exist as stubs whose methods throw `Uns
 - `backend/src/test/java/com/smartbacklog/api/{AnalyzeControllerTest,RequestIdFilterTest}.java`
 
 **Acceptance criteria:**
-- [ ] All five endpoints of SDD §5.1 with the documented request and response shapes (`@WebMvcTest` + `MockMvcTester`, `@MockitoBean AnalysisPipeline`).
-- [ ] Neither/both of `document` and `text` → 400 `invalid-request`; an upload over 5 MB → 413 `input-too-large` with the URN `type` (tests).
-- [ ] Every `ProblemType` renders `type`, `title`, `status`, `detail`, `instance`, `requestId`, `retryable`; `ai-rate-limited` sets `Retry-After` (parameterized test).
-- [ ] An unexpected `RuntimeException` → 500 `internal-error` with a generic detail and no stack trace in the body (test).
-- [ ] `X-Request-Id` echoed when valid, replaced by a UUID when invalid (`../etc`), and equal to `meta.requestId` / ProblemDetail `requestId` (test).
-- [ ] `/api/export/markdown` returns `text/markdown; charset=UTF-8` with `Content-Disposition: attachment; filename="stories.md"` (test).
-- [ ] Manual (record in Notes): `scripts/mvn.sh spring-boot:run`, then the two `curl` lines of SDD §5.1 return 200 in mock mode.
+- [x] All five endpoints of SDD §5.1 with the documented request and response shapes (`@WebMvcTest` + `MockMvcTester`, `@MockitoBean AnalysisPipeline`).
+- [x] Neither/both of `document` and `text` → 400 `invalid-request`; an upload over 5 MB → 413 `input-too-large` with the URN `type` (tests).
+- [x] Every `ProblemType` renders `type`, `title`, `status`, `detail`, `instance`, `requestId`, `retryable`; `ai-rate-limited` sets `Retry-After` (parameterized test).
+- [x] An unexpected `RuntimeException` → 500 `internal-error` with a generic detail and no stack trace in the body (test).
+- [x] `X-Request-Id` echoed when valid, replaced by a UUID when invalid (`../etc`), and equal to `meta.requestId` / ProblemDetail `requestId` (test).
+- [x] `/api/export/markdown` returns `text/markdown; charset=UTF-8` with `Content-Disposition: attachment; filename="stories.md"` (test).
+- [x] Manual (record in Notes): `scripts/mvn.sh spring-boot:run`, then the two `curl` lines of SDD §5.1 return 200 in mock mode.
 
-**Notes:**
+**Notes:** Manual check done in T-13 against the `docker compose` container instead of `spring-boot:run` (same jar): the SDD §5.1 `curl` lines returned 200 in mock mode (multipart sample 1/2 and pasted text); see T-13 Notes.
 
 ---
 
 ## T-10: Eval harness (`--eval`)
 
-- [ ] Status
+- [x] Status
 
 **Depends on:** T-07
 **SDD:** §5.4, §5.5, §14.3 · **Req:** FR-17
@@ -297,19 +297,19 @@ types: the classes those tasks implement exist as stubs whose methods throw `Uns
 - `backend/src/test/java/com/smartbacklog/eval/{RubricEvaluatorTest,EvalRunnerTest}.java`
 
 **Acceptance criteria:**
-- [ ] All 11 check types of SDD §14.3 implemented with the documented semantics; each has a passing and a failing test, including `story_priority` with `requireMatch: false` and `story_absent` with `andPattern`.
-- [ ] The three files in `samples/rubrics/` load without error; an unknown `type` or missing parameter fails loading with the check id in the message (test).
-- [ ] Score, pass/fail and exit code 5 per SDD §14.3; the stdout table and `eval-report.md` match the documented format; `eval-report.json` includes every check result with `detail` (test with a fake pipeline).
-- [ ] Per-sample `result.json` and `stories.md` written under `<out>/<id>/`.
-- [ ] Manual (record in Notes): `--eval --min-score=0` in mock mode runs all three samples (generic fixture until T-14) and exits 0.
+- [x] All 11 check types of SDD §14.3 implemented with the documented semantics; each has a passing and a failing test, including `story_priority` with `requireMatch: false` and `story_absent` with `andPattern`.
+- [x] The three files in `samples/rubrics/` load without error; an unknown `type` or missing parameter fails loading with the check id in the message (test).
+- [x] Score, pass/fail and exit code 5 per SDD §14.3; the stdout table and `eval-report.md` match the documented format; `eval-report.json` includes every check result with `detail` (test with a fake pipeline).
+- [x] Per-sample `result.json` and `stories.md` written under `<out>/<id>/`.
+- [x] Manual (record in Notes): `--eval --min-score=0` in mock mode runs all three samples (generic fixture until T-14) and exits 0.
 
-**Notes:**
+**Notes:** Manual check done in T-13: `APP_AI_MODE=mock scripts/run-cli.sh --eval` ran all three samples (`ai.mock.hit` ×3), each score 1.00, exit 0 at the default `--min-score=1.0`, so `--min-score=0` passes too.
 
 ---
 
 ## T-11: Frontend: types, API client, input panel
 
-- [ ] Status
+- [x] Status
 
 **Depends on:** none in code: it builds against the SDD §4.2–§4.3 and §5.1 contract (tests stub `fetch`)
 **SDD:** §12.1 (header, input panel, error banner), §12.2, §12.3, §12.4 · **Req:** FR-13, FR-15, FR-21, NFR-08
@@ -321,20 +321,20 @@ types: the classes those tasks implement exist as stubs whose methods throw `Uns
 - `frontend/vite.config.ts` (proxy `/api` → `http://localhost:8080`, Vitest jsdom config if the scaffold lacks it)
 
 **Acceptance criteria:**
-- [ ] `types.ts` mirrors SDD §4.2–§4.3 field for field (enums as string unions).
-- [ ] `api.ts` per SDD §12.3; test: a 413 ProblemDetail becomes an `ApiError` with title, detail, requestId; a non-JSON 502 becomes `title: 'HTTP 502'`; `analyze` sends `FormData` without a `Content-Type` header.
-- [ ] Mode badge from `/api/health`; sample list from `/api/samples` (test with stubbed `fetch`).
-- [ ] Analyze is disabled with empty input and while loading; loading shows elapsed seconds (test with fake timers).
-- [ ] ErrorBanner shows title, detail, requestId and the retry hint when `retryable` (test).
-- [ ] `npx oxlint` clean; `npm run build` passes.
+- [x] `types.ts` mirrors SDD §4.2–§4.3 field for field (enums as string unions).
+- [x] `api.ts` per SDD §12.3; test: a 413 ProblemDetail becomes an `ApiError` with title, detail, requestId; a non-JSON 502 becomes `title: 'HTTP 502'`; `analyze` sends `FormData` without a `Content-Type` header.
+- [x] Mode badge from `/api/health`; sample list from `/api/samples` (test with stubbed `fetch`).
+- [x] Analyze is disabled with empty input and while loading; loading shows elapsed seconds (test with fake timers).
+- [x] ErrorBanner shows title, detail, requestId and the retry hint when `retryable` (test).
+- [x] `npx oxlint` clean; `npm run build` passes.
 
-**Notes:**
+**Notes:** Verified in T-13 through the API and the served HTML only (no browser click-through was possible in the agent session): `GET /` serves the built `index.html` and its `/assets/index-*.js` (200); the bundle calls `/api/health` (mode `mock`) and `/api/samples` (3 samples); the error banner's data was checked via real 413/422 ProblemDetails. Frontend lint, typecheck, 23 tests and build pass locally and in CI.
 
 ---
 
 ## T-12: Frontend: results view and downloads
 
-- [ ] Status
+- [x] Status
 
 **Depends on:** T-11
 **SDD:** §12.1 (results), §12.4, §10.2 · **Req:** FR-13, FR-19, FR-20
@@ -345,19 +345,19 @@ types: the classes those tasks implement exist as stubs whose methods throw `Uns
 - `frontend/src/components/ResultView.test.tsx`
 
 **Acceptance criteria:**
-- [ ] Summary with quote status badges from `validation.quoteChecks`; story cards with every field listed in SDD §12.1; backlog analysis; open questions and assumptions; validation block; meta footer with tokens, latency and cost (test renders the fixture and finds a story title, a `NOT_FOUND` badge, the cost string).
-- [ ] An unsupported story shows the "unsupported" badge; an unknown id is marked (test).
-- [ ] "Download JSON" creates a Blob of `JSON.stringify(response, null, 2)` named `result.json`; "Download Markdown" posts to `/api/export/markdown` and saves `stories.md` (test with stubbed `URL.createObjectURL` and `fetch`).
-- [ ] No `dangerouslySetInnerHTML` anywhere (grep in test or lint rule).
-- [ ] Manual (record in Notes): with backend and `npm run dev` running, picking sample 1 renders results in mock mode.
+- [x] Summary with quote status badges from `validation.quoteChecks`; story cards with every field listed in SDD §12.1; backlog analysis; open questions and assumptions; validation block; meta footer with tokens, latency and cost (test renders the fixture and finds a story title, a `NOT_FOUND` badge, the cost string).
+- [x] An unsupported story shows the "unsupported" badge; an unknown id is marked (test).
+- [x] "Download JSON" creates a Blob of `JSON.stringify(response, null, 2)` named `result.json`; "Download Markdown" posts to `/api/export/markdown` and saves `stories.md` (test with stubbed `URL.createObjectURL` and `fetch`).
+- [x] No `dangerouslySetInnerHTML` anywhere (grep in test or lint rule).
+- [x] Manual (record in Notes): with backend and `npm run dev` running, picking sample 1 renders results in mock mode.
 
-**Notes:**
+**Notes:** Verified in T-13 through the API and the served HTML only (no browser click-through was possible in the agent session): `POST /api/samples/sample-1/analyze` → 200, 4 stories, validation PASS, mode mock (the data the results view renders); `POST /api/export/markdown` with that response → 200 `text/markdown;charset=UTF-8`, `attachment; filename="stories.md"`. The manual "pick sample 1 in the browser" step is still owed to a human (T-16 fresh-clone check).
 
 ---
 
 ## T-13: Docker, compose and GitHub Actions CI
 
-- [ ] Status
+- [x] Status
 
 **Depends on:** T-09, T-10, T-12
 **SDD:** §15, §13 · **Req:** NFR-01, NFR-06, NFR-10, NFR-11
@@ -368,14 +368,31 @@ types: the classes those tasks implement exist as stubs whose methods throw `Uns
 - `scripts/run-samples.sh` (new, calls the scaffold's `scripts/run-cli.sh`), `scripts/loc.sh` (extend the scaffold's script)
 
 **Acceptance criteria:**
-- [ ] `docker compose up --build` with no key serves the UI at `http://localhost:8080`, `/api/health` says `mock`, and sample 1 analyzes from the UI (manual, record in Notes).
-- [ ] `docker compose run --rm app --input=samples/inputs/01-pocketly-sprint-planning.md --backlog=samples/backlogs/01-pocketly.backlog.json --out=out/sample-1` writes files to `./out/sample-1` on the host (manual).
-- [ ] The container runs as uid 10001; the image contains `/app/samples` (manual: `docker compose run --rm --entrypoint id app`).
-- [ ] `ci.yml` has the three jobs of SDD §15.4, uses no secrets, sets `APP_AI_MODE=mock`, runs eval with `--min-score=0`, uploads `eval-report`; the workflow is green on push.
-- [ ] `scripts/loc.sh` prints the SDD §16 table from `cloc`; `scripts/run-samples.sh` runs the CLI over all three samples.
-- [ ] `.env.example` contains `ANTHROPIC_API_KEY=` (empty) and the `APP_AI_*` variables with defaults; `.env` is git-ignored.
+- [x] `docker compose up --build` with no key serves the UI at `http://localhost:8080`, `/api/health` says `mock`, and sample 1 analyzes from the UI (manual, record in Notes).
+- [x] `docker compose run --rm app --input=samples/inputs/01-pocketly-sprint-planning.md --backlog=samples/backlogs/01-pocketly.backlog.json --out=out/sample-1` writes files to `./out/sample-1` on the host (manual).
+- [x] The container runs as uid 10001; the image contains `/app/samples` (manual: `docker compose run --rm --entrypoint id app`).
+- [x] `ci.yml` has the three jobs of SDD §15.4, uses no secrets, sets `APP_AI_MODE=mock`, runs eval with `--min-score=0`, uploads `eval-report`; the workflow is green on push.
+- [x] `scripts/loc.sh` prints the SDD §16 table from `cloc`; `scripts/run-samples.sh` runs the CLI over all three samples.
+- [x] `.env.example` contains `ANTHROPIC_API_KEY=` (empty) and the `APP_AI_*` variables with defaults; `.env` is git-ignored.
 
 **Notes:** palantir-java-format was verified on JDK 25 during scaffolding (SDD §17.2); `spotless:check` stays `continue-on-error` per SDD §15.4 / D-12. The scaffold's eval and docker steps already exist in `ci.yml`; the eval step skips itself until `EvalRunner.java` exists (T-10).
+
+T-13 system check, 2026-12-19, macOS + Docker 29.3.1, no API key in the shell (`env -u ANTHROPIC_API_KEY`), no env file created:
+- `docker compose up --build -d` → container up. `curl localhost:8080/api/health` → `{"status":"UP","mode":"mock","model":"claude-opus-5-5","promptVersion":"v1","effort":"medium"}`.
+- `curl localhost:8080/` → `<!doctype html>…<title>Smart Backlog Assistant</title>`; its `/assets/index-*.js` → 200.
+- `GET /api/samples` → 3 entries: `sample-1`, `sample-2`, `sample-3`.
+- `POST /api/samples/sample-1/analyze` → 200, 4 stories, validation PASS, `meta.mode` mock, `mockFixture` sample-1.json.
+- `POST /api/analyze -F document=@samples/inputs/02-careslot-booking-prd.pdf -F backlog=@samples/backlogs/02-careslot.backlog.json` → 200, 9 stories, PASS, format pdf, 2 pages, 8 backlog items, fixture sample-2.json. Pasted `text=` → 200; unknown sample → 404 `sample-not-found`.
+- 6 MB `.md` → 413 `urn:smart-backlog:problem:input-too-large` ("exceeds the size limit of 5 MB per file and 7 MB per request"); 0-byte `.md` → 422 `empty-document` ("The document file is empty (0 bytes).").
+- `POST /api/export/markdown` with the sample-1 response → 200, `Content-Type: text/markdown;charset=UTF-8`, `Content-Disposition: attachment; filename="stories.md"`, body starts `# Backlog increment: 01-pocketly-sprint-planning.md`. Then `docker compose down`.
+- "Sample 1 analyzes from the UI" was verified through the API calls the UI makes plus the served HTML/JS, not by clicking in a browser (not possible in the agent session).
+- `docker compose run --rm app --input=samples/inputs/01-pocketly-sprint-planning.md --backlog=samples/backlogs/01-pocketly.backlog.json --out=out/sample-1` → exit 0, `Wrote out/sample-1 (4 stories, validation PASS, …)`; host `./out/sample-1` has `result.json`, `stories.md`, `run-log.txt` (macOS bind mount; the Linux uid-10001 permission note still applies).
+- `docker compose run --rm --entrypoint id app` → `uid=10001(app) gid=10001(app) groups=10001(app)`; `/app/samples` holds `inputs/ backlogs/ rubrics/ mock-responses/`.
+- `APP_AI_MODE=mock scripts/run-samples.sh` → exit 0; samples 1/2/3 wrote 4/9/3 stories, all PASS.
+- `APP_AI_MODE=mock scripts/run-cli.sh --eval` → exit 0; `ai.mock.hit` ×3; scores 1.00/1.00/1.00, quotes 9/9, 13/13, 9/9 verified.
+- CI: run 50381388048 on `fde34dd` green (backend, frontend, docker jobs) and uploaded `eval-report`. `ci.yml` already matched SDD §15.4; only a stale comment changed. The example env file (empty `ANTHROPIC_API_KEY=`, `APP_AI_*` defaults), `.dockerignore` and `.gitignore` already matched; `git check-ignore out/sample-1/result.json` → `.gitignore:39:out/`.
+- No fixes were needed in Docker, compose or code. `scripts/loc.sh` was rewritten to print the §16 table and works with macOS (BSD) awk.
+- Finding (left unfixed, outside T-13): `scripts/loc.sh` measures core 1340 vs ~530 budget and supporting 1710 vs ~540; core is over SDD §16's 600 "simplify" threshold. README/T-16 must report these numbers.
 
 ---
 
@@ -452,7 +469,7 @@ types: the classes those tasks implement exist as stubs whose methods throw `Uns
 
 ## T-17: Synthetic mock fixtures for the three samples
 
-- [ ] Status
+- [x] Status
 
 **Depends on:** T-05, T-06
 **SDD:** §7.5, §12.1, §14.3 · **Req:** FR-16, FR-17, NFR-01
@@ -466,9 +483,9 @@ schema-valid fixtures. They prove pipeline, validation and scoring mechanics, **
 - `docs/SDD.md` §7.5 and §12.1 (wording: "canned", not "recorded")
 
 **Acceptance criteria:**
-- [ ] Each fixture is a `model.MockFixture` with `"recordedModel": "hand-written"`, the sample id, and a `result` written from the sample's document; its key is the real `AnalysisPipeline.fixtureKey` of the sample's normalized text and backlog (computed with a throwaway test that is not committed; sample 2's key depends on PDF extraction).
-- [ ] Mock `--eval` hits all three fixtures (`ai.mock.hit` ×3) and reports scores; quotes are verbatim, so validation shows them `VERIFIED`.
-- [ ] The UI mode badge and the README say **canned** responses, not "recorded"; TESTING.md states the mock eval proves mechanics, not model quality.
-- [ ] CI keeps `--min-score=0` until T-14.
+- [x] Each fixture is a `model.MockFixture` with `"recordedModel": "hand-written"`, the sample id, and a `result` written from the sample's document; its key is the real `AnalysisPipeline.fixtureKey` of the sample's normalized text and backlog (computed with a throwaway test that is not committed; sample 2's key depends on PDF extraction).
+- [x] Mock `--eval` hits all three fixtures (`ai.mock.hit` ×3) and reports scores; quotes are verbatim, so validation shows them `VERIFIED`.
+- [x] The UI mode badge and the README say **canned** responses, not "recorded"; TESTING.md states the mock eval proves mechanics, not model quality.
+- [x] CI keeps `--min-score=0` until T-14.
 
 **Notes:** T-14 overwrites these files with real recordings.

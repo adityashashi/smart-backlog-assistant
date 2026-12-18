@@ -1,71 +1,52 @@
 #!/usr/bin/env bash
-# Count lines of code per D-10 and SDD §16: code lines only (cloc), excluding tests, build files,
-# generated code and boilerplate (package-info.java, main.tsx, setupTests.ts, CSS, JSON, config files).
-# Prompt text (backend/src/main/resources/prompts/*.txt) is not code: it is reported on its own line,
-# never added to the code total. T-13 splits the code total into SDD §16's core and supporting tiers.
-# Edit the lists below to change what counts; the README reports the result together with this method.
-#
-# Counted code paths (relative to the repo root):
-CODE_PATHS=(
-  backend/src/main/java/com/smartbacklog
-  frontend/src
-)
-# Prompt text, reported separately:
-PROMPT_DIR=backend/src/main/resources/prompts
-# Excluded file patterns (find -name globs):
-EXCLUDES=(
-  package-info.java
-  '*.test.ts'
-  '*.test.tsx'
-  setupTests.ts
-  main.tsx
-  vite-env.d.ts
-  '*.css'
-  '*.md'
-  .gitkeep
-)
-# Counted code extensions:
-EXTS=(java ts tsx)
-
+# Print the SDD §16 LOC table (D-10): code lines per component (cloc: no blanks, no comments), budget vs
+# actual, split into the core and supporting tiers. Excluded: tests, build files, package-info.java,
+# main.tsx, setupTests.ts, CSS, JSON. Prompt text is not code: it gets its own line, never added to a total.
+# Without npx/perl (or with LOC_FALLBACK=1) an approximate grep count replaces cloc.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-list_files() {
-  local name_args=() excl_args=()
-  for e in "${EXTS[@]}"; do name_args+=(-o -name "*.$e"); done
-  for x in "${EXCLUDES[@]}"; do excl_args+=(! -name "$x"); done
-  find "${CODE_PATHS[@]}" -type f \( "${name_args[@]:1}" \) "${excl_args[@]}" 2>/dev/null | sort
-}
+J=backend/src/main/java/com/smartbacklog
+PROMPT_DIR=backend/src/main/resources/prompts
+# tier;component;budget;path regex (SDD §16)
+RULES="Core;Models;90;^$J/model/
+Core;AI client + prompts code;170;^$J/(ai/|config/AiConfig\.java)
+Core;Pipeline;70;^$J/pipeline/
+Core;UI components;200;^frontend/src/(components/|App\.tsx|api\.ts)
+Supporting;Input;110;^$J/input/
+Supporting;Validation;120;^$J/validation/
+Supporting;Render;50;^$J/render/
+Supporting;Eval;120;^$J/eval/
+Supporting;API + CLI + config + main;140;^$J/(api/|cli/|config/AppProperties\.java|SmartBacklogApplication\.java)
+Boilerplate;Type mirrors (types.ts);-;^frontend/src/types\.ts"
 
-# Prompt text: non-blank lines of every prompts/*.txt, one line in the report.
-prompt_lines=0
-for f in "$PROMPT_DIR"/*.txt; do
-  [[ -f "$f" ]] || continue
-  prompt_lines=$((prompt_lines + $(grep -cv '^[[:space:]]*$' "$f" || true)))
-done
+files="$(find "$J" frontend/src -type f \( -name '*.java' -o -name '*.ts' -o -name '*.tsx' \) \
+  ! -name package-info.java ! -name '*.test.ts' ! -name '*.test.tsx' ! -name setupTests.ts \
+  ! -name main.tsx ! -name vite-env.d.ts | sort)"
 
-files="$(list_files)"
-if [[ -z "$files" ]]; then
-  echo "No code files found yet."
-  printf 'Prompt text (reported separately, not code): %d non-blank lines in %s/*.txt\n' "$prompt_lines" "$PROMPT_DIR"
-  exit 0
-fi
-
-if [[ "${LOC_FALLBACK:-0}" != 1 ]] && command -v npx >/dev/null 2>&1 && command -v perl >/dev/null 2>&1; then
-  # cloc counts code lines only (no blanks, no comments).
+# One "file,code" line per file.
+if [[ "${LOC_FALLBACK:-0}" != 1 ]] && command -v npx >/dev/null && command -v perl >/dev/null; then
   list="$(mktemp)"; trap 'rm -f "$list"' EXIT
   printf '%s\n' "$files" > "$list"
-  npx --yes cloc@2.12.0-cloc --quiet --list-file="$list" --by-file-by-lang
+  counts="$(npx --yes cloc@2.12.0-cloc --quiet --by-file --csv --list-file="$list" | awk -F, 'NR > 1 && $1 != "SUM" { print $2 "," $5 }')"
 else
-  # Fallback: non-blank lines that are not obviously comments (//, /*, *, */). Approximate.
-  echo "cloc unavailable; using find/grep fallback (non-blank, non-comment lines, approximate)"
-  total=0
-  while IFS= read -r f; do
-    n="$(grep -cvE '^\s*($|//|/\*|\*|\*/)' "$f" || true)"
-    printf '%6d  %s\n' "$n" "$f"
-    total=$((total + n))
-  done <<< "$files"
-  printf '%6d  TOTAL\n' "$total"
+  echo "cloc unavailable: approximate count (non-blank lines not starting with //, /*, *)"
+  counts="$(while IFS= read -r f; do echo "$f,$(grep -cvE '^\s*($|//|/\*|\*)' "$f" || true)"; done <<< "$files")"
 fi
 
-printf 'Prompt text (reported separately, not code): %d non-blank lines in %s/*.txt\n' "$prompt_lines" "$PROMPT_DIR"
+awk -F, '
+  FNR == NR { n++; split($0, f, ";"); tier[n] = f[1]; name[n] = f[2]; budget[n] = f[3]; re[n] = f[4]; next }
+  { for (i = 1; i <= n; i++) if ($1 ~ re[i]) { got[i] += $2; next }
+    other += $2; print "unassigned: " $1 > "/dev/stderr" }
+  END {
+    printf "%-11s %-28s %6s %6s\n", "Tier", "Component", "Budget", "Actual"
+    for (i = 1; i <= n; i++) {
+      bt += budget[i]; at += got[i]
+      printf "%-11s %-28s %6s %6d\n", tier[i], name[i], budget[i], got[i]
+      if (tier[i] != "Boilerplate" && tier[i + 1] != tier[i]) { printf "%-11s %-28s %6s %6d\n", tier[i], "TOTAL", "~" bt, at; bt = at = 0 }
+    }
+    if (other) printf "%-11s %-28s %6s %6d\n", "Other", "unassigned (see stderr)", "-", other
+  }' <(echo "$RULES") <(echo "$counts")
+
+prompt_lines="$(cat "$PROMPT_DIR"/*.txt 2>/dev/null | grep -cv '^[[:space:]]*$' || true)"
+printf 'Prompt text (not code): %d non-blank lines in %s/*.txt\n' "$prompt_lines" "$PROMPT_DIR"
